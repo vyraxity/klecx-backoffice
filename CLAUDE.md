@@ -101,7 +101,6 @@ Each environment has its own backoffice database and its own signing key pair. O
 - **2026-11-30 — Per-call cost rows:** kept in Klecx, never shown in the backoffice (aggregates only); a four-eyes numbers-only drill-down can be added later if needed.
 - **2026-11-24 (Klecx) — Standard Reasoning is charged at $1.50 / $7.50 on purpose** (the provider's price from 2027-01-01). The provider price book changes only what the cost dashboards call provider cost, never what Klecx charges.
 - **2026-11-30 — Costs:** per-call cost rows written by Klecx when a call finishes (`ai_cost_records`, no content, no foreign keys), using a **provider price book** separate from the credit catalog, rolled up daily; the backoffice reads aggregates only.
-
 - **2026-11-30 — Scaffold (Step 1.1):** security headers are set in `proxy.ts` on every path (matcher `/:path*`) from `lib/security/headers.ts`; pages get a per-request CSP nonce, so the root layout reads `headers()` and every page renders dynamically. `server/env.ts` is validated at server start (`instrumentation.ts`); preview and production need an `https://` `APP_URL`. `check:audit` audits production dependencies only (`--omit=dev`, like Klecx). Jest config is `jest.config.mjs` (no `ts-node`).
 
 (Guide Part D lists the owner's answers of 2026-11-30; no decision is open.)
