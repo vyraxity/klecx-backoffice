@@ -99,7 +99,7 @@ Validated at start by `server/env.ts`: a missing or wrong value stops the app wi
 | `BETTER_AUTH_SECRET` | yes | (32+ random characters) | Signs the session cookies. Different per environment |
 | `RESEND_API_KEY` | preview, production | `re_…` | Sends sign-in alerts (and invitations, Step 1.3). Locally, emails are printed instead |
 | `EMAIL_FROM` | preview, production | `Klecx Backoffice <backoffice@klecx.com>` | Sender, on a domain verified in Resend |
-| `UPSTASH_REDIS_REST_URL` | preview, production | `https://….upstash.io` | Sign-in rate limits shared by every instance (keys prefixed `backoffice:`). In memory locally |
+| `UPSTASH_REDIS_REST_URL` | preview, production | `https://….upstash.io` | Sign-in rate limits shared by every instance (keys prefixed `backoffice:<APP_ENV>:`; can share Klecx's Upstash database). In memory locally |
 | `UPSTASH_REDIS_REST_TOKEN` | preview, production | (token) | Its token |
 | `ALLOWED_ADMIN_EMAIL_DOMAINS` | no | `vyraxity.com,klecx.com` | Only these email domains can be invited or sign in. Empty = any |
 | `PWNED_PASSWORD_CHECK` | no | `false` | `false` turns off the breached-password check (on by default, off under Jest) |

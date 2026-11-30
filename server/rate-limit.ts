@@ -7,8 +7,10 @@ import { getEnv } from "@/server/env";
  * Sign-in rate limits (guide Step 1.2): per IP and per email, so neither a
  * single address trying many accounts nor many addresses trying one account
  * get far. Upstash on preview and production (shared by every instance);
- * in memory locally and under Jest. Keys are prefixed `backoffice:` so the
- * backoffice can share an Upstash database with Klecx without collisions.
+ * in memory locally and under Jest. Keys are prefixed
+ * `backoffice:<APP_ENV>:` so the backoffice can share one Upstash database with
+ * Klecx (whose keys start with `klecx:`), and preview and production never
+ * count each other's attempts.
  */
 export const LIMITS = {
   /** Password attempts from one IP address. */
@@ -50,14 +52,14 @@ export function resetMemoryLimits() {
 
 let upstash: Map<LimitName, Ratelimit> | undefined;
 
-function upstashLimiter(url: string, token: string): Limiter {
+function upstashLimiter(url: string, token: string, appEnv: string): Limiter {
   const redis = new Redis({ url, token });
   upstash ??= new Map(
     (Object.keys(LIMITS) as LimitName[]).map((name) => [
       name,
       new Ratelimit({
         redis,
-        prefix: `backoffice:rl:${name}`,
+        prefix: `backoffice:${appEnv}:rl:${name}`,
         limiter: Ratelimit.fixedWindow(LIMITS[name].max, `${LIMITS[name].windowSeconds} s`),
         analytics: false,
       }),
@@ -74,7 +76,7 @@ function upstashLimiter(url: string, token: string): Limiter {
 export async function consume(name: LimitName, key: string): Promise<LimitResult> {
   const env = getEnv();
   if (process.env.NODE_ENV !== "test" && env.UPSTASH_REDIS_REST_URL && env.UPSTASH_REDIS_REST_TOKEN) {
-    return upstashLimiter(env.UPSTASH_REDIS_REST_URL, env.UPSTASH_REDIS_REST_TOKEN)(name, key);
+    return upstashLimiter(env.UPSTASH_REDIS_REST_URL, env.UPSTASH_REDIS_REST_TOKEN, env.APP_ENV)(name, key);
   }
   return memoryLimiter(name, key);
 }
