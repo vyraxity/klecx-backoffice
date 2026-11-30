@@ -1,0 +1,62 @@
+name: ci
+on:
+  push:
+    branches: [dev, main]
+  pull_request:
+    branches: [dev, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16.15-alpine # pinned; Dependabot proposes updates
+        env: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: backoffice_ci }
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-retries 10
+    env:
+      # Dummy values, not secrets. Real values live in Vercel's settings.
+      APP_ENV: local
+      APP_URL: http://localhost:3200
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/backoffice_ci
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # The backoffice database arrives in Step 1.2; until then there is nothing to migrate.
+      - name: migrate
+        run: |
+          if [ -f prisma/schema.prisma ]; then
+            npx prisma validate
+            npx prisma migrate deploy
+            npx prisma migrate diff --from-config-datasource --to-schema prisma/schema.prisma --exit-code
+          else
+            echo "No prisma/schema.prisma yet (Step 1.2): skipped."
+          fi
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test -- --ci
+      - run: npm run build
+      - run: npm run check:audit
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
