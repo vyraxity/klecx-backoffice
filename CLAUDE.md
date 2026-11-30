@@ -13,8 +13,8 @@ Context for Claude Code sessions in this repository. Read this first, then the g
 ## Progress (update in every PR)
 
 - **Guide written:** 2026-11-30 (version 1.1: owner's answers to Part D, Admin role, four eyes, per-step repositories).
-- **Done:** nothing yet.
-- **Next:** Step **1.1** (repository scaffold). Step **3.1** (Klecx-only: provider price book and per-call cost records) can be done at any time and should go in **before Klecx's production launch**: AI calls made before it can only be estimated from `generations`, whose rows are deleted with their workspace.
+- **Done:** Step 1.1 (repository scaffold, 2026-11-30, branch `step/1-1-repository-scaffold`).
+- **Next:** Step **1.2** (backoffice database and admin sign-in). Step **3.1** (Klecx-only: provider price book and per-call cost records) can be done at any time and should go in **before Klecx's production launch**: AI calls made before it can only be estimated from `generations`, whose rows are deleted with their workspace.
 - **Minimum first release:** 1.1–1.4, 2.1–2.2, 3.1–3.3, 4.1–4.2, 5.1–5.3, 6.1, 7.1.
 
 When a step is done, move it to "Done" with its date and PR link(s), set "Next", and add any decision it made under "Key decisions".
@@ -38,7 +38,7 @@ When a step is done, move it to "Done" with its date and PR link(s), set "Next",
 
 ## Commands
 
-Filled in by Step 1.1. Expected:
+Node 22 (`.nvmrc`). `APP_ENV` and `APP_URL` must be set (`.env.local`, or exported: `APP_ENV=local APP_URL=http://localhost:3200`) for `build` and `verify`. The dev server runs on port **3200** (Klecx uses 3000).
 
 ```bash
 npm run lint
@@ -57,8 +57,14 @@ npm run build
 ```
 
 ```bash
+npm run check:audit
+```
+
+```bash
 npm run verify
 ```
+
+`verify` (`scripts/verify.sh`) runs what CI runs: migrations once `prisma/schema.prisma` exists (Step 1.2), lint, typecheck, tests, build, audit. CI also runs Gitleaks; in a cloud session, run it on the branch's commits: `go install github.com/zricethezav/gitleaks/v8@v8.28.0` (into the scratchpad), then `gitleaks git --log-opts="origin/dev..HEAD" .`. Tests live in `__tests__/` as `step-<phase>-<n>-<name>.test.ts(x)`; server code by default, components add `/** @jest-environment jsdom */`.
 
 ## Rules for every change (summary of guide A7)
 
@@ -95,5 +101,7 @@ Each environment has its own backoffice database and its own signing key pair. O
 - **2026-11-30 — Per-call cost rows:** kept in Klecx, never shown in the backoffice (aggregates only); a four-eyes numbers-only drill-down can be added later if needed.
 - **2026-11-24 (Klecx) — Standard Reasoning is charged at $1.50 / $7.50 on purpose** (the provider's price from 2027-01-01). The provider price book changes only what the cost dashboards call provider cost, never what Klecx charges.
 - **2026-11-30 — Costs:** per-call cost rows written by Klecx when a call finishes (`ai_cost_records`, no content, no foreign keys), using a **provider price book** separate from the credit catalog, rolled up daily; the backoffice reads aggregates only.
+
+- **2026-11-30 — Scaffold (Step 1.1):** security headers are set in `proxy.ts` on every path (matcher `/:path*`) from `lib/security/headers.ts`; pages get a per-request CSP nonce, so the root layout reads `headers()` and every page renders dynamically. `server/env.ts` is validated at server start (`instrumentation.ts`); preview and production need an `https://` `APP_URL`. `check:audit` audits production dependencies only (`--omit=dev`, like Klecx). Jest config is `jest.config.mjs` (no `ts-node`).
 
 (Guide Part D lists the owner's answers of 2026-11-30; no decision is open.)

@@ -1,0 +1,79 @@
+@import "tailwindcss";
+@custom-variant dark (&:where([data-theme=dark], [data-theme=dark] *));
+
+/*
+ * Design tokens (shadcn/ui names). Light by default; dark follows the device
+ * until the console shell (Step 1.4) adds a theme switch.
+ */
+:root {
+  --background: oklch(0.985 0 0);
+  --foreground: oklch(0.205 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.955 0 0);
+  --muted-foreground: oklch(0.46 0 0);
+  --border: oklch(0.9 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --ring: oklch(0.6 0 0);
+  --radius: 0.625rem;
+
+  /* Environment badge (guide A6): LOCAL grey, PREVIEW amber, PRODUCTION red. */
+  --env-local: oklch(0.45 0 0);
+  --env-local-foreground: oklch(0.985 0 0);
+  --env-preview: oklch(0.8 0.16 80);
+  --env-preview-foreground: oklch(0.25 0.05 70);
+  --env-production: oklch(0.55 0.22 27);
+  --env-production-foreground: oklch(0.99 0 0);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --background: oklch(0.16 0 0);
+    --foreground: oklch(0.95 0 0);
+    --card: oklch(0.2 0 0);
+    --card-foreground: oklch(0.95 0 0);
+    --muted: oklch(0.25 0 0);
+    --muted-foreground: oklch(0.72 0 0);
+    --border: oklch(0.3 0 0);
+    --primary: oklch(0.95 0 0);
+    --primary-foreground: oklch(0.2 0 0);
+    --ring: oklch(0.55 0 0);
+    --env-local: oklch(0.62 0 0);
+    --env-local-foreground: oklch(0.15 0 0);
+  }
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-ring: var(--ring);
+  --color-env-local: var(--env-local);
+  --color-env-local-foreground: var(--env-local-foreground);
+  --color-env-preview: var(--env-preview);
+  --color-env-preview-foreground: var(--env-preview-foreground);
+  --color-env-production: var(--env-production);
+  --color-env-production-foreground: var(--env-production-foreground);
+  --radius-lg: var(--radius);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 4px);
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+}
