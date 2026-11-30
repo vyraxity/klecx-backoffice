@@ -16,7 +16,8 @@ describe("security headers (proxy.ts)", () => {
   it.each(["/", "/robots.txt", "/sign-in"])("sets the fixed headers on %s", (p) => {
     const res = run(p);
     expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow, noarchive");
-    expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+    // Not no-referrer: it makes browsers send `Origin: null`, which breaks server actions.
+    expect(res.headers.get("referrer-policy")).toBe("same-origin");
     expect(res.headers.get("strict-transport-security")).toMatch(/max-age=63072000/);
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     expect(res.headers.get("x-frame-options")).toBe("DENY");
