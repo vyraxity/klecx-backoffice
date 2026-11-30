@@ -13,8 +13,8 @@ Context for Claude Code sessions in this repository. Read this first, then the g
 ## Progress (update in every PR)
 
 - **Guide written:** 2026-11-30 (version 1.1: owner's answers to Part D, Admin role, four eyes, per-step repositories).
-- **Done:** Step 1.1 (repository scaffold, 2026-11-30, branch `step/1-1-repository-scaffold`).
-- **Next:** Step **1.2** (backoffice database and admin sign-in). Step **3.1** (Klecx-only: provider price book and per-call cost records) can be done at any time and should go in **before Klecx's production launch**: AI calls made before it can only be estimated from `generations`, whose rows are deleted with their workspace.
+- **Done:** Step 1.1 (repository scaffold, 2026-11-30, PR #2); Step 1.2 (backoffice database and admin sign-in, 2026-11-30, branch `step/1-2-admin-auth`).
+- **Next:** Step **1.3** (roles, permissions and admin management). Step **3.1** (Klecx-only: provider price book and per-call cost records) can be done at any time and should go in **before Klecx's production launch**: AI calls made before it can only be estimated from `generations`, whose rows are deleted with their workspace.
 - **Minimum first release:** 1.1–1.4, 2.1–2.2, 3.1–3.3, 4.1–4.2, 5.1–5.3, 6.1, 7.1.
 
 When a step is done, move it to "Done" with its date and PR link(s), set "Next", and add any decision it made under "Key decisions".
@@ -38,7 +38,23 @@ When a step is done, move it to "Done" with its date and PR link(s), set "Next",
 
 ## Commands
 
-Node 22 (`.nvmrc`). `APP_ENV` and `APP_URL` must be set (`.env.local`, or exported: `APP_ENV=local APP_URL=http://localhost:3200`) for `build` and `verify`. The dev server runs on port **3200** (Klecx uses 3000).
+Node 22 (`.nvmrc`). The dev server runs on port **3200** (Klecx uses 3000). `build`, `test` and `verify` need `APP_ENV`, `APP_URL`, `BETTER_AUTH_SECRET` and `DATABASE_URL`; tests empty the database's tables and refuse a database whose name doesn't contain `_test`, `_ci` or `_e2e`.
+
+**Cloud sessions:** Docker isn't available; use the local PostgreSQL 16 cluster in `/var/tmp/pg/data` (the one Klecx's `CLAUDE.md` describes; create it the same way if missing), with its own database `backoffice_ci`:
+
+```bash
+rm -f /var/tmp/pg/data/postmaster.pid; su postgres -c "/usr/lib/postgresql/16/bin/pg_ctl -D /var/tmp/pg/data -o '-p 55432 -k /var/tmp/pg' -l /var/tmp/pg/log start"
+```
+
+```bash
+psql -h localhost -p 55432 -U postgres -tc "select 1 from pg_database where datname='backoffice_ci'" | grep -q 1 || psql -h localhost -p 55432 -U postgres -c "create database backoffice_ci"
+```
+
+```bash
+export APP_ENV=local APP_URL=http://localhost:3200 BETTER_AUTH_SECRET="test-dummy-auth-secret-at-least-32-chars!" DATABASE_URL="postgresql://postgres:postgres@localhost:55432/backoffice_ci"
+```
+
+Migrations: `npx prisma migrate dev --create-only --name <name>`, rename the folder to `YYYYMMDD_name` (letter suffix for a second one the same day), then `npx prisma migrate deploy` and `npx prisma generate`. Never edit a merged migration. Walking through the sign-in pages in a browser: `npm run build`, `npx next start -p 3200`, `npm run bootstrap:owner -- --email owner@example.com`, then Playwright (pre-installed; `PWNED_PASSWORD_CHECK=false` avoids the network lookup); compute codes with `createOTP` from `@better-auth/utils/otp` (see `test-utils/auth.ts`).
 
 ```bash
 npm run lint
@@ -64,7 +80,7 @@ npm run check:audit
 npm run verify
 ```
 
-`verify` (`scripts/verify.sh`) runs what CI runs: migrations once `prisma/schema.prisma` exists (Step 1.2), lint, typecheck, tests, build, audit. CI also runs Gitleaks; in a cloud session, run it on the branch's commits: `go install github.com/zricethezav/gitleaks/v8@v8.28.0` (into the scratchpad), then `gitleaks git --log-opts="origin/dev..HEAD" .`. Tests live in `__tests__/` as `step-<phase>-<n>-<name>.test.ts(x)`; server code by default, components add `/** @jest-environment jsdom */`.
+`verify` (`scripts/verify.sh`) runs what CI runs: Prisma validate, migrate deploy, the schema-vs-migrations diff, lint, typecheck, tests, build, audit. CI also runs Gitleaks; in a cloud session, run it on the branch's commits: `go install github.com/zricethezav/gitleaks/v8@v8.28.0` (into the scratchpad), then `gitleaks git --log-opts="origin/dev..HEAD" .`. Tests live in `__tests__/` as `step-<phase>-<n>-<name>.test.ts(x)`; server code by default, components add `/** @jest-environment jsdom */`.
 
 ## Rules for every change (summary of guide A7)
 
@@ -102,5 +118,13 @@ Each environment has its own backoffice database and its own signing key pair. O
 - **2026-11-24 (Klecx) — Standard Reasoning is charged at $1.50 / $7.50 on purpose** (the provider's price from 2027-01-01). The provider price book changes only what the cost dashboards call provider cost, never what Klecx charges.
 - **2026-11-30 — Costs:** per-call cost rows written by Klecx when a call finishes (`ai_cost_records`, no content, no foreign keys), using a **provider price book** separate from the credit catalog, rolled up daily; the backoffice reads aggregates only.
 - **2026-11-30 — Scaffold (Step 1.1):** security headers are set in `proxy.ts` on every path (matcher `/:path*`) from `lib/security/headers.ts`; pages get a per-request CSP nonce, so the root layout reads `headers()` and every page renders dynamically. `server/env.ts` is validated at server start (`instrumentation.ts`); preview and production need an `https://` `APP_URL`. `check:audit` audits production dependencies only (`--omit=dev`, like Klecx). Jest config is `jest.config.mjs` (no `ts-node`).
+- **2026-11-30 — Admin sign-in (Step 1.2):**
+  - **No Better Auth HTTP route.** Every sign-in step is a server action (`app/(auth)/actions.ts`) that calls `auth.api` through `server/auth/flows.ts`, where the rate limits apply (per IP and per email, `server/rate-limit.ts`). Nothing of Better Auth is reachable from the browser, so sign-up and every management endpoint are closed by construction. `server/auth/auth.ts` (`getAuth()`): `user.modelName = "admin"`, `disableSignUp`, `twoFactor` (no "trust this device"), cookies prefixed `klecx-backoffice` (they would otherwise mix with Klecx's on `localhost`), Better Auth's logs routed through `log` without their arguments.
+  - **Sessions:** idle 30 min (`expiresIn`), pushed back every 5 min (`updateAge`) by `<SessionKeepAlive>` calling a server action on keyboard/pointer activity, because pages rendered on the server can't renew the cookie. Hard limit 8 h from sign-in in `getAdminSession()`. `requireAdmin()` (pages, server actions) / `requireAdminForApi()` (route handlers) also end every session of an admin that is no longer ACTIVE or no longer on an allowed domain.
+  - **Two-factor setup order:** password → QR → **backup codes shown and saved before** the first code → the code turns it on and the action redirects to the console. Turning it on replaces the session, and the page can't re-render with the old cookie, so the codes can't come after.
+  - **Referrer-Policy is `same-origin`, not the guide's `no-referrer`:** with `no-referrer`, browsers send `Origin: null` on same-site POSTs and Next.js refuses every server action.
+  - **Invitations** store `roleKeys` (e.g. `["owner"]`), not role ids: the roles table comes with Step 1.3, which assigns them on acceptance. "An Owner exists" = an accepted, or pending and unexpired, invitation with `owner` (Step 1.3 switches it to `admin_roles`). The admin row is created as `INVITED` at invitation time; acceptance sets the name and password and makes it `ACTIVE`; there is no sign-in without a password. `scripts/bootstrap-owner.mjs` repeats `createInvitation()`'s rules in plain SQL (it runs without the app's TypeScript); the tests run it.
+  - **Sign-in alert email** only for full sign-ins (after the code), not for the password-only session that can reach nothing but the setup page.
+  - **Deployed environments** require `RESEND_API_KEY`, `EMAIL_FROM`, `UPSTASH_REDIS_REST_*` (`server/env.ts`); locally emails are printed and rate limits are in memory. Only the `dev` preview build and production builds migrate (`scripts/migrate-on-build.mjs`, by branch name: no `MIGRATE_ON_PREVIEW` variable). `package.json` `overrides` pins `effect` under `@prisma/config` to `^3.22.5`, as in Klecx (same advisory): remove it with Klecx's.
 
 (Guide Part D lists the owner's answers of 2026-11-30; no decision is open.)

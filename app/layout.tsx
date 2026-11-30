@@ -6,7 +6,7 @@ export const metadata: Metadata = {
   title: { default: "Klecx Backoffice", template: "%s · Klecx Backoffice" },
   description: "Internal admin console for Klecx.",
   robots: { index: false, follow: false, nocache: true },
-  referrer: "no-referrer",
+  referrer: "same-origin",
 };
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {

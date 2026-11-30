@@ -2,7 +2,10 @@
  * Security headers for every response of the backoffice (guide Step 1.1).
  * `proxy.ts` sets them, with the per-request Content-Security-Policy.
  *
- * An internal tool: never indexed, never framed, never sends a Referer.
+ * An internal tool: never indexed, never framed, never sends a Referer to
+ * another site. `same-origin`, not `no-referrer` (the guide's value): with
+ * `no-referrer`, browsers send `Origin: null` on same-site POSTs, and Next.js
+ * then refuses every server action (its cross-site request check).
  */
 
 /** Headers that don't change per request. */
@@ -10,7 +13,7 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
   "X-Content-Type-Options": "nosniff",
   "X-Frame-Options": "DENY",
-  "Referrer-Policy": "no-referrer",
+  "Referrer-Policy": "same-origin",
   "X-Robots-Tag": "noindex, nofollow, noarchive",
   "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()",
   "Cross-Origin-Opener-Policy": "same-origin",

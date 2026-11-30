@@ -4,27 +4,39 @@
   "private": true,
   "scripts": {
     "dev": "next dev --port 3200",
-    "build": "next build",
+    "build": "prisma generate && node scripts/migrate-on-build.mjs && next build",
     "start": "next start --port 3200",
+    "postinstall": "prisma generate",
     "lint": "eslint .",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit",
     "test": "jest",
+    "db:migrate": "prisma migrate dev",
+    "db:deploy": "prisma migrate deploy",
     "check:audit": "npm audit --omit=dev --audit-level=high",
-    "verify": "bash scripts/verify.sh"
+    "verify": "bash scripts/verify.sh",
+    "bootstrap:owner": "node scripts/bootstrap-owner.mjs"
   },
   "engines": {
     "node": ">=22"
   },
   "dependencies": {
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "@upstash/ratelimit": "^2.2.3",
+    "@upstash/redis": "^1.41.1",
+    "better-auth": "^1.7.29",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "next": "^16.4.6",
+    "pg": "^8.23.1",
     "pino": "^10.4.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
+    "resend": "^6.41.0",
     "server-only": "^0.0.1",
     "tailwind-merge": "^3.7.1",
+    "uqr": "^0.1.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {
@@ -34,8 +46,10 @@
     "@testing-library/react": "^16.3.3",
     "@types/jest": "^29.5.14",
     "@types/node": "^22.20.7",
+    "@types/pg": "^8.23.1",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
+    "dotenv": "^18.0.10",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.4.6",
     "jest": "^29.7.0",
@@ -43,7 +57,13 @@
     "postcss": "^8.5.34",
     "prettier": "^3.10.1",
     "prettier-plugin-tailwindcss": "^0.8.1",
+    "prisma": "^7.10.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "^3.22.5"
+    }
   }
 }

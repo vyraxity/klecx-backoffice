@@ -1,0 +1,127 @@
+// Klecx Backoffice — its own database (guide A1). Only admin-side data lives
+// here; Klecx people are referred to by their Klecx user id, never copied.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../server/db/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum AdminStatus {
+  INVITED
+  ACTIVE
+  DISABLED
+}
+
+/// A staff member. Better Auth's user table (`user.modelName = "admin"`).
+/// Never deleted (the audit log keeps their name): disabled instead.
+model Admin {
+  id               String      @id
+  email            String      @unique
+  name             String
+  emailVerified    Boolean     @default(false) @map("email_verified")
+  image            String?
+  status           AdminStatus @default(INVITED)
+  twoFactorEnabled Boolean     @default(false) @map("two_factor_enabled")
+  lastSignInAt     DateTime?   @map("last_sign_in_at")
+  createdAt        DateTime    @default(now()) @map("created_at")
+  updatedAt        DateTime    @updatedAt @map("updated_at")
+  disabledAt       DateTime?   @map("disabled_at")
+  disabledById     String?     @map("disabled_by_id")
+
+  sessions           Session[]
+  accounts           Account[]
+  twoFactors         TwoFactor[]
+  invitationsSent    AdminInvitation[] @relation("InvitedBy")
+  invitationAccepted AdminInvitation[] @relation("InvitedAdmin")
+
+  @@map("admins")
+}
+
+model Session {
+  id        String   @id
+  userId    String   @map("admin_id")
+  token     String   @unique
+  expiresAt DateTime @map("expires_at")
+  ipAddress String?  @map("ip_address")
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  admin     Admin    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+/// Sign-in methods. Only `credential` (email + password) exists here.
+model Account {
+  id                    String    @id
+  userId                String    @map("admin_id")
+  accountId             String    @map("account_id")
+  providerId            String    @map("provider_id")
+  accessToken           String?   @map("access_token")
+  refreshToken          String?   @map("refresh_token")
+  idToken               String?   @map("id_token")
+  accessTokenExpiresAt  DateTime? @map("access_token_expires_at")
+  refreshTokenExpiresAt DateTime? @map("refresh_token_expires_at")
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @map("created_at")
+  updatedAt             DateTime  @updatedAt @map("updated_at")
+  admin                 Admin     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime @map("expires_at")
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  @@index([identifier])
+  @@map("verifications")
+}
+
+/// Better Auth's two-factor plugin: the encrypted TOTP secret and backup codes.
+model TwoFactor {
+  id                      String    @id
+  userId                  String    @map("admin_id")
+  secret                  String
+  backupCodes             String    @map("backup_codes")
+  verified                Boolean   @default(true)
+  failedVerificationCount Int       @default(0) @map("failed_verification_count")
+  lockedUntil             DateTime? @map("locked_until")
+  admin                   Admin     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([secret])
+  @@map("two_factors")
+}
+
+/// An invitation link (48 h). Only the SHA-256 of its token is stored.
+/// `roleKeys` = the roles given on acceptance (keys of the built-in roles,
+/// e.g. "owner"); Step 1.3 adds the roles table and assigns them.
+model AdminInvitation {
+  id          String    @id @default(uuid())
+  email       String
+  tokenHash   String    @unique @map("token_hash")
+  invitedById String?   @map("invited_by_id")
+  adminId     String?   @map("admin_id")
+  roleKeys    String[]  @map("role_keys")
+  expiresAt   DateTime  @map("expires_at")
+  acceptedAt  DateTime? @map("accepted_at")
+  revokedAt   DateTime? @map("revoked_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  invitedBy   Admin?    @relation("InvitedBy", fields: [invitedById], references: [id])
+  admin       Admin?    @relation("InvitedAdmin", fields: [adminId], references: [id])
+
+  @@index([email])
+  @@map("admin_invitations")
+}
