@@ -22,7 +22,13 @@ When a step is done, move it to "Done" with its date and PR link(s), set "Next",
 ## Workflow
 
 - **Two repositories.** Steps marked **[B]** are PRs here (`vyraxity/klecx-backoffice`). Steps marked **[K]** are PRs in `vyraxity/klecx` (its admin API, cost tables, services), following **Klecx's** `CLAUDE.md` and checks. **[K+B]** = one PR in each; the Klecx one is opened first and merged first.
-- **Branches here:** `dev` is the default branch and deploys the **preview**; `main` deploys **production**. Create new branches from the latest `origin/dev`: `step/<phase>-<n>-<short-title>` (e.g. `step/1-2-admin-auth`), `fix/<short-title>` for fixes. Cloud sessions are often given a random branch name such as `claude/…`: for a step, create the descriptive branch from `origin/dev` and push there instead.
+- **Branches here:** `dev` is the default branch and deploys the **preview**; `main` deploys **production**. Create new branches from the latest `origin/dev`.
+- **Branch names say what the work is** (owner's rule, 2026-11-30), for **every** branch, not only steps. Use lowercase words joined by hyphens:
+  - `step/<phase>-<n>-<short-title>` for a guide step, the title taken from the step (e.g. `step/1-2-admin-auth`);
+  - `fix/<short-title>` for a fix (e.g. `fix/approval-expiry`);
+  - `docs/<short-title>` for documentation only (e.g. `docs/implementation-guide`);
+  - `chore/<short-title>` for tooling or dependencies (e.g. `chore/upgrade-next`).
+- **Never push work to a random branch name.** Cloud sessions are often assigned one such as `claude/intelligent-cori-e67zgi`: don't use it. Create the descriptive branch from the latest `origin/dev` and push there; this rule is the owner's explicit permission to do so. When reviewing or updating an existing PR, push to **that PR's branch**, whatever its name. (The implementation guide's first PR went out on `claude/intelligent-cori-e67zgi` before this rule existed.)
 - **Branches in Klecx for [K] steps:** `step/bo-<phase>-<n>-<short-title>` from Klecx's `origin/dev`.
 - **Never merge PRs, never push to `dev` or `main`.** The owner merges. Don't open a PR unless asked.
 - **Each step in the guide starts with "Where the work happens"**: the repository (or both), the branch name and what changes in each. Work in the repository it names; a session that only has one of the two attached adds the other with `add_repo`.
