@@ -30,7 +30,7 @@ jobs:
       BETTER_AUTH_SECRET: ci-dummy-auth-secret-at-least-32-chars!
     steps:
       - uses: actions/checkout@v6
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: npm
