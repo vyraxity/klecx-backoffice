@@ -1,6 +1,6 @@
 # Klecx Backoffice — Implementation Guide
 
-**Version 1 · 2026-11-30 · Vyraxity, Lagos, Nigeria**
+**Version 1.1 · 2026-11-30 · Vyraxity, Lagos, Nigeria**
 
 Klecx Backoffice is the internal admin app for **Klecx** (`vyraxity/klecx`). It lets Vyraxity staff manage accounts, billing and credits, support requests, feature switches and background jobs **without editing the database by hand**, and it shows **what Klecx costs to run against what it earns**, down to each AI call's estimated provider cost, without exposing what people wrote.
 
@@ -10,6 +10,8 @@ This guide is built from `ADMIN_CONSOLE.md` in the Klecx repository (entries §1
 2. **Privacy**: admins don't need the content of anyone's AI usage, and must not see it.
 3. **Roles and permissions** for different admins.
 4. **Simple now, scalable later.**
+
+Every step starts with **Where the work happens**: which repository (or both), the branch name and what changes in each, so a new session knows where to work.
 
 Each step below is **one PR**. A step marked **[K]** is a PR in `vyraxity/klecx`, **[B]** a PR in `vyraxity/klecx-backoffice`, **[K+B]** one PR in each (Klecx first, then the backoffice). Implement **only** the step you were asked for. Follow its _Why / Klecx / Backoffice / Schema / Env / Tests / Done when_ fields. If the live code disagrees with this guide (paths, names), follow the code's intent and say so in the PR.
 
@@ -34,7 +36,7 @@ Each step below is **one PR**. A step marked **[K]** is a PR in `vyraxity/klecx`
   - Phase 6 — Operations
   - Phase 7 — Hardening and launch
 - Part C — Traceability (`ADMIN_CONSOLE.md` § → step)
-- Part D — Decisions the owner still has to make
+- Part D — Decisions
 
 **Minimum first release** (what "not overly complex for now" means): Steps 1.1–1.4, 2.1–2.2, 3.1–3.3, 4.1–4.2, 5.1–5.3, 6.1 and 7.1. Everything else is additive and can follow in any order the owner prefers.
 
@@ -66,7 +68,10 @@ Each step below is **one PR**. A step marked **[K]** is a PR in `vyraxity/klecx`
    notes, cost entries, settings                              users, billing, credits, …
 ```
 
-- **Two apps, two databases.** The backoffice has its **own** Postgres database for admin accounts, roles, its audit log and admin-only data (internal notes, vendor invoices, settings). It **never connects to Klecx's database.**
+- **Two apps, two databases, nothing synced.** There are two `DATABASE_URL`s, but they hold **different things**, so nothing is copied between them and nothing can be duplicated or missed:
+  - **Klecx's database** (unchanged) is the **only** home of Klecx data: users, subscriptions, credits, workspaces, tickets, jobs, costs. The backoffice reads and changes it **only by calling Klecx's admin API**, which runs on Klecx and uses Klecx's own database connection. When an admin suspends someone, the backoffice sends a request, Klecx changes its own row, and the backoffice shows Klecx's answer. Every screen asks Klecx at the moment it's opened; the backoffice keeps no copy.
+  - **The backoffice's database** holds **only what exists for admins**: admin accounts and their passwords/two-factor, roles and permissions, admin sessions, the backoffice audit log, approval requests (four eyes), internal notes about people, vendor invoices and cost settings. Klecx never reads it. It refers to Klecx people only by their Klecx user id.
+  - **Why not one shared database for the admin tables too?** Admin accounts and staff notes would then sit next to customer data, every Klecx migration would have to care about admin tables (and the reverse), and a bug or leak in either app would reach both. Separate databases keep the admin side's accounts out of Klecx's backups, exports and account-deletion code. On Prisma Postgres it is just one more database in the same project.
 - **Klecx stays the only place its business rules live.** Every read or change of Klecx data goes through Klecx's **admin API** (`/api/v1/admin/*`), which calls the same services the app uses (`adjust()`, `suspendUser()`, `cancelSubscription()`, the billing state machine…). This answers the open question in `ADMIN_CONSOLE.md` ("admin API routes vs direct database"): **admin API routes**, as it recommended. Rules are written once, and Klecx can enforce privacy (A4) in one place.
 - **Why not one app with an `/admin` section?** A separate app keeps admin code, admin sessions and admin dependencies out of the customer-facing bundle and attack surface, can sit behind its own domain and deployment protection, and can grow (more staff, more tools) without touching Klecx's release cycle.
 - **Scaling later.** If heavy analytics ever make API reads slow, add a **read replica** with a restricted database role and SQL views that expose only non-content columns, and point the cost dashboards at it. Not needed at launch: cost numbers come from pre-aggregated daily rows (Step 3.2).
@@ -99,8 +104,10 @@ Each step below is **one PR**. A step marked **[K]** is a PR in `vyraxity/klecx`
 
 - **Invite-only.** No public sign-up. An owner invites by email; the link (valid 48 h) sets a password and then **requires two-factor (TOTP)** before anything else is reachable. Passkeys can be added later.
 - Sign-in: email + password + TOTP every time (no "trust this device"). Sessions: **8 hours** maximum, **30 minutes** idle. "Sign out everywhere" on the admin's own page; owners can end any admin's sessions.
-- **Step-up**: destructive or high-impact actions ask for a fresh TOTP code (within the last 5 minutes): erase an account now, change an email, reset two-factor, credit adjustments over the role's limit, pausing `ai` or `signups`, managing admins and roles.
-- An admin can be **disabled** (sign-in refused, sessions ended) but never deleted (the audit log keeps their name). The **last owner** can't be disabled or lose the owner role.
+- **Step-up**: destructive or high-impact actions ask for a fresh TOTP code (within the last 5 minutes): erase an account now, change an email, reset two-factor, approving a four-eyes request, pausing `ai` or `signups`, managing admins and roles.
+- An admin can be **disabled** (sign-in refused, sessions ended) but never deleted (the audit log keeps their name).
+- **Exactly one Owner** (owner decided 2026-11-30). The Owner role can't be given through role assignment; it moves only by **ownership transfer**: the Owner picks an active member with the Admin role, confirms with step-up, the recipient accepts with their own step-up, and the previous Owner becomes an Admin. Nobody can disable, remove or demote the Owner. If the Owner is permanently unreachable, recovery is a documented server-side script run by the person with access to the production environment (Step 7.3 runbook), never a button.
+- **Admins (the role)** stand in for the Owner when the Owner isn't available: they can do everything the Owner can **except** anything that affects the Owner (disable, end the Owner's sessions, change the Owner's roles, reset the Owner's two-factor) and transferring ownership. There can be several Admins. The Owner can add and remove Admins; an Admin can add and remove other staff, including other Admins, but not the Owner.
 - A brute-force limit on sign-in (per IP and per email) and an email to the admin on every new sign-in.
 
 **Permissions** are strings `<area>.<action>`, listed once in code (`lib/permissions/catalog.ts` in the backoffice). Klecx's admin routes name the same strings. A contract test (Step 2.2) fails if Klecx asks for a permission the catalog doesn't have.
@@ -108,9 +115,12 @@ Each step below is **one PR**. A step marked **[K]** is a PR in `vyraxity/klecx`
 | Permission | Allows |
 |---|---|
 | `admins.read` | See admins, roles and the backoffice audit log |
-| `admins.manage` | Invite/disable admins, assign roles, create/edit custom roles (step-up) |
+| `admins.manage` | Invite/disable admins, assign roles, create/edit custom roles (step-up). Never applies to the Owner |
+| `ownership.transfer` | Transfer the Owner role (Owner only, built in; can't be granted to another role) |
+| `approvals.decide` | Approve or refuse four-eyes requests (credit adjustments over the threshold, IP reveals). Never one's own request |
 | `users.read` | Search accounts and open the account page **without** personal details (ids, plan, status, dates, counts) |
 | `users.pii` | See name, email, username, sign-in providers. Without it, emails show as `j•••@g•••.com` |
+| `users.ip.request` | Ask to see a person's sign-in IP addresses (needs an approval, see "Four eyes") |
 | `users.moderate` | Suspend/unsuspend accounts, freeze/unfreeze credits |
 | `users.security` | Reset two-factor, end sessions, remove a sign-in method, change the email, send a set-password link (step-up) |
 | `users.profile` | Reset the username-change limit, rename a username |
@@ -124,7 +134,7 @@ Each step below is **one PR**. A step marked **[K]** is a PR in `vyraxity/klecx`
 | `billing.read` | See subscriptions, checkouts, billing events, refund eligibility, drift |
 | `billing.manage` | Cancel or change a subscription, clear a dispute, re-sync from Creem, re-run a billing event |
 | `credits.read` | See balances, grants and the credit history |
-| `credits.adjust` | Add or remove credits (within the role's limit; step-up above it) |
+| `credits.adjust` | Add or remove credits (within the role's limit; above it, a four-eyes approval) |
 | `costs.read` | See cost and revenue **aggregates** (per day, kind, model, plan) |
 | `costs.accounts` | See cost **per account** (top accounts, a person's costs). Emails still need `users.pii` |
 | `costs.manage` | Enter vendor invoices and fixed costs, edit fee rates, budgets and cost alert thresholds |
@@ -135,18 +145,32 @@ Each step below is **one PR**. A step marked **[K]** is a PR in `vyraxity/klecx`
 | `speech.manage` | Search and delete read-aloud cache entries |
 | `settings.manage` | Backoffice settings (environment links, retention) |
 
-**Built-in roles** (seeded; owners can create custom roles from the same permissions in Step 1.3):
+**Built-in roles** (seeded; the Owner and Admins can create custom roles from the same permissions in Step 1.3):
 
-| Role | Permissions | Credit adjustment limit |
+| Role | Permissions | Credit adjustment limit (without approval) |
 |---|---|---|
-| **Owner** | all | none |
+| **Owner** (exactly one) | all | 5,000 per adjustment |
+| **Admin** (any number) | all except `ownership.transfer`, and never on the Owner's account | 5,000 per adjustment |
 | **Support** | `users.read`, `users.pii`, `users.profile`, `users.security`, `users.deletion`, `exports.manage`, `support.*`, `collaborators.manage`, `billing.read`, `credits.read`, `credits.adjust`, `features.read` | 500 credits per adjustment, 2,000 per day |
 | **Billing** | `users.read`, `users.pii`, `billing.*`, `credits.*`, `costs.read`, `costs.accounts`, `support.read` | 5,000 per adjustment |
 | **Trust & Safety** | `users.read`, `users.pii`, `users.moderate`, `signups.manage`, `support.read`, `costs.accounts`, `features.read` | — |
 | **Operations** | `users.read`, `metrics.read`, `alerts.*`, `features.*`, `jobs.*`, `speech.manage`, `costs.read` | — |
 | **Finance (read-only)** | `costs.read`, `costs.accounts`, `costs.manage`, `metrics.read`, `billing.read` | — |
 
-An admin can have several roles; their permissions are the union, and their credit limit is the highest of their roles' limits.
+A staff member can have several roles; their permissions are the union, and their credit limit is the highest of their roles' limits.
+
+**Four eyes** (owner decided 2026-11-30): some actions need a **second person** to approve them before they run. The request and the approval are separate records in the backoffice (`approval_requests`, Step 1.3).
+
+| Action | Who can approve | After approval |
+|---|---|---|
+| Credit adjustment above the requester's role limit (including every adjustment over 5,000 credits, whoever asks) | another staff member with `approvals.decide` and `credits.adjust` | the requester (or the approver) presses **Run**; it runs once, within 24 h |
+| Revealing a person's sign-in IP addresses | the Owner or an Admin (not the requester) | the requester sees that person's IPs for **1 hour** |
+
+- A request states the target, the exact change and a reason. The approver sees the person's summary and can approve or refuse with a note. Requests expire after 24 hours unapproved.
+- Nobody approves their own request, including the Owner. With a very small team the Owner and one Admin approve each other.
+- Klecx checks it too: the signed token for an approved action carries `approvalId` and the approved values (e.g. `delta`); Klecx refuses a credit adjustment above the token's limit without them and records the approval id in `audit_logs`.
+
+**IP addresses** (owner decided 2026-11-30): Klecx stores each session's IP address and browser (Better Auth's `sessions`). They are **never** in a response by default. `GET /api/v1/admin/users/:id/sign-in-ips` needs a token carrying `users.ip` **for that user id** (claim `ipSubject`), which the backoffice adds only while an approved, unexpired reveal exists for that person. Every reveal is in both audit logs. Typical reasons: account-takeover checks, abuse and fraud reports, a dispute where Creem asks for it.
 
 ## A4. Privacy: what the backoffice never sees
 
@@ -184,7 +208,7 @@ image (IMAGE):         images × perImage (only when an image was produced)
 
 Prices are **per 1M tokens** unless stated. The price used is the one in force at the call's start time. The record keeps the **price book version**, so a later price change never rewrites history.
 
-> **Bug this fixes:** today `server/monitoring/costs.ts` takes prices from `lib/ai/model-catalog.ts`. Those are the prices Klecx **charges credits from**, not what the provider charges. For Standard Reasoning Klecx charges $1.50 / $7.50, while the provider charges $0.75 / $3.75 until 31 Dec 2026 (CLAUDE.md, "AI prices and today's date"). So the current metrics show that model at **twice its real cost** until 1 Jan 2027. Step 3.1 separates the two price lists.
+> **Why a separate provider price book.** Klecx charges Standard Reasoning at $1.50 / $7.50 on purpose (owner, 2026-11-24): the provider's price becomes that on 1 Jan 2027, and charging it from the start avoids a price change weeks after launch. **That pricing doesn't change.** But `server/monitoring/costs.ts` today computes "provider cost" from the same charge prices, so until 31 Dec 2026 the metrics show Standard Reasoning's provider cost at $1.50 / $7.50 instead of the $0.75 / $3.75 actually billed. The effect is small and short (at most the weeks between launch and 1 Jan 2027), but the next price change could go either way (a cut, a new model, a promotional price), and the cost dashboards must show what the provider really bills. So the provider's prices get their own dated list, and the charge prices stay in the catalog where they are.
 
 **2. What Klecx charges for that call**, in three views:
 
@@ -206,7 +230,7 @@ Prices are **per 1M tokens** unless stated. The price used is the one in force a
 ```
 Gross revenue      = Σ subscription.paid amounts                 (from billing_events, USD)
 − Refunds          = Σ refund.created amounts
-− Payment fees     = Creem's fee (from the payload if Creem reports it, else the configured rate)
+− Payment fees     = Creem's fee: 3.9 % + $0.40 per payment (Creem's pricing, owner 2026-11-30), or the real fee when the payload/payout report gives it
 = Net revenue
 − AI provider cost = Σ providerCost (estimated)  × calibration factor (see 5)
 − Other vendors    = storage, email, database, hosting, monitoring, Redis, domains (invoices or estimates)
@@ -227,7 +251,7 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 | Storage (Cloudinary) | Cloudinary's Admin API usage endpoint (credits, storage, bandwidth, transformations), read daily. Fallback: stored bytes from Klecx (attachments, read-aloud cache, exports, support screenshots) × configured $/GB |
 | Email (Resend) | emails sent (notifications, auth emails) per month vs the plan's quota. Mostly a fixed monthly plan |
 | Database, hosting, Redis, monitoring, domains | fixed monthly amounts entered once (recurring entries), replaced by invoices |
-| Payment fees (Creem) | per payment, configured rate (percentage + fixed) until the payload/payout report gives the real fee |
+| Payment fees (Creem) | 3.9 % + $0.40 per payment (the configured default, editable with a start month if Creem changes it), replaced by the real fee when the payload or payout report gives it |
 
 ## A6. Stack, environments, branches
 
@@ -281,6 +305,10 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 
 ### Step 1.1 — Repository scaffold [B]
 
+**Where the work happens:**
+- `vyraxity/klecx`: no change.
+- `vyraxity/klecx-backoffice` — branch `step/1-1-repository-scaffold` from `origin/dev`: the whole step (new Next.js app, CI, docs).
+
 **Why:** a working, deployable empty app with the checks that every later step relies on.
 
 **Backoffice:**
@@ -302,6 +330,10 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 
 ### Step 1.2 — Backoffice database and admin sign-in [B]
 
+**Where the work happens:**
+- `vyraxity/klecx`: no change.
+- `vyraxity/klecx-backoffice` — branch `step/1-2-admin-auth` from `origin/dev`: the whole step (backoffice database, Better Auth, invitations, bootstrap script).
+
 **Why:** only invited admins with two-factor can get in.
 
 **Schema (backoffice):** Better Auth's tables (`admins` as its user table, `sessions`, `accounts`, `verifications`, `two_factors`) plus:
@@ -312,17 +344,22 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 - Better Auth with email + password, `twoFactor` plugin, **sign-up disabled**, session 8 h max / 30 min idle (refresh on activity), secure cookies.
 - `/sign-in` → password → TOTP code → console. An account without two-factor is sent to `/setup-two-factor` (QR + key, first code, 10 backup codes shown once) and can reach nothing else.
 - `/invitation/[token]`: set name and password (breached-password check like Klecx's `pwned-passwords`), then two-factor setup.
-- `scripts/bootstrap-owner.mjs --email <email>`: creates the **first** owner invitation and prints the link to the terminal. Refuses if any owner exists. Run once per environment.
+- `scripts/bootstrap-owner.mjs --email <email>`: creates the **Owner** invitation and prints the link to the terminal. Refuses if an Owner exists. Run once per environment.
+- **Sign-in is by email + password** (owner, 2026-11-30). Any email can be invited for now; a setting `ALLOWED_ADMIN_EMAIL_DOMAINS` (empty = any) is read at invitation and sign-in so that limiting staff to company addresses later is a configuration change, not a code change.
 - Sign-in rate limits (per IP and per email, Upstash; in-memory in tests), new-sign-in email, generic error messages ("email or password is wrong").
 - `requireAdmin()` in `server/auth/session.ts` for every console page and API route; a disabled admin's sessions are ended at once.
 
-**Env:** `DATABASE_URL`, `BETTER_AUTH_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`.
+**Env:** `DATABASE_URL` (the backoffice's own database), `BETTER_AUTH_SECRET`, `RESEND_API_KEY`, `EMAIL_FROM`, `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN`, `ALLOWED_ADMIN_EMAIL_DOMAINS` (optional).
 
-**Tests:** sign-up endpoint refused; sign-in without two-factor reaches only the setup page; an expired or used invitation is refused; a disabled admin is signed out; the bootstrap script refuses a second owner.
+**Tests:** sign-up endpoint refused; sign-in without two-factor reaches only the setup page; an expired or used invitation is refused; a disabled admin is signed out; the bootstrap script refuses a second Owner; with `ALLOWED_ADMIN_EMAIL_DOMAINS` set, other domains are refused at invitation and sign-in.
 
 **Done when:** on preview, the owner bootstraps their account, signs in with password + TOTP, and an invited test admin can do the same.
 
 ### Step 1.3 — Roles, permissions and admin management [B]
+
+**Where the work happens:**
+- `vyraxity/klecx`: no change.
+- `vyraxity/klecx-backoffice` — branch `step/1-3-roles-permissions` from `origin/dev`: the whole step (roles, approvals, ownership transfer, audit log, Admins/Roles/Approvals/Audit screens).
 
 **Why:** different admins get different powers (A3).
 
@@ -337,13 +374,18 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 - `server/audit.ts`: `audit({ action, permission, target, reason, metadata, result })`; called by every write.
 - UI: `<Can permission="…">` to hide what an admin can't use (the server re-checks); navigation built from permissions.
 - Screens: **Admins** (list, invite with roles, disable/enable, end sessions, see roles), **Roles** (built-in read-only, custom create/edit with permission checkboxes grouped by area, credit limits), **Audit log** (filters by admin, action, target, date; CSV export).
-- Guards: the last owner can't be disabled or lose the owner role; an admin can't grant permissions they don't have; role changes need step-up.
+- **Approvals (four eyes, A3):** table `approval_requests`: `id`, `kind` (`credit_adjustment` | `ip_reveal`), `requesterId`, `targetUserId`, `payload` (JSON: the exact change, e.g. `{ delta, category }`), `reason`, `status` (`PENDING` | `APPROVED` | `REFUSED` | `EXPIRED` | `EXECUTED`), `deciderId`, `decisionNote`, `decidedAt`, `expiresAt` (24 h), `executedAt`, `validUntil` (IP reveals: 1 h after approval). Service `server/approvals.ts` (`requestApproval()`, `decide()`, `consumeApproval()` — one use only, in a transaction). Screen **Approvals** (pending for me, my requests, history); an email to everyone who can decide when a request is created. Nobody decides their own request.
+- **Owner and Admin roles:** exactly one Owner; the Owner role is never assignable, only transferred (`ownership_transfers`: `fromId`, `toId`, `status`, `expiresAt` 48 h; both sides step-up; the old Owner becomes an Admin). Guards: nobody acts on the Owner's account (disable, end sessions, change roles, reset two-factor) except the Owner; an Admin can't transfer ownership; nobody grants a permission they don't have; role changes need step-up.
 
-**Tests:** every built-in role's permission list matches A3; each screen/route refuses an admin without the permission (a table-driven test listing every route with its permission, failing for a route without one); last-owner guard; audit rows written for each write.
+**Tests:** every built-in role's permission list matches A3; each screen/route refuses an admin without the permission (a table-driven test listing every route with its permission, failing for a route without one); Owner guards (an Admin can't touch the Owner; the Owner role can't be assigned; transfer needs both sides); approvals (own request refused, used once, expiry); audit rows written for each write.
 
 **Done when:** the owner can invite a "Support" admin who sees only Support's areas.
 
 ### Step 1.4 — Console shell and design [B]
+
+**Where the work happens:**
+- `vyraxity/klecx`: no change.
+- `vyraxity/klecx-backoffice` — branch `step/1-4-console-shell` from `origin/dev`: the whole step (shell, navigation, shared components).
 
 **Why:** one consistent frame for every later screen.
 
@@ -358,6 +400,10 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 ## Phase 2 — The bridge to Klecx
 
 ### Step 2.1 — Admin API authentication in Klecx [K]
+
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-2-1-admin-api-auth` from Klecx's `origin/dev`: token verification, `route({ admin })`, existing admin routes moved to tokens, `audit_logs` migration, `GET /api/v1/admin/meta`, privacy DTO test, key-generation script, docs.
+- `vyraxity/klecx-backoffice`: only the `CLAUDE.md` progress update (a small docs PR, or together with the next [B] step).
 
 **Why:** Klecx must accept admin calls only from the backoffice, with the admin's identity and permissions (A2), and record them.
 
@@ -378,6 +424,10 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 
 ### Step 2.2 — Klecx client and connection page [B]
 
+**Where the work happens:**
+- `vyraxity/klecx`: no change.
+- `vyraxity/klecx-backoffice` — branch `step/2-2-klecx-client` from `origin/dev`: the whole step (token signing, typed client, fake Klecx, connection page, contract test).
+
 **Why:** one typed, audited way for the backoffice to call Klecx.
 
 **Backoffice:**
@@ -397,7 +447,11 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 
 ### Step 3.1 — Provider price book and per-call cost records [K]
 
-**Why:** every AI call's provider cost and Klecx's charge, recorded **when it happens**, kept permanently, without content (A5). Today costs are recomputed from `generations.usage` with Klecx's charge prices (wrong for Standard Reasoning), and `generations` rows are deleted with their workspace.
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-3-1-cost-records` from Klecx's `origin/dev`: the whole step (provider price book, `ai_cost_records`, recording at settlement, `record-ai-costs` job, backfill script).
+- `vyraxity/klecx-backoffice`: only the `CLAUDE.md` progress update (a small docs PR, or together with the next [B] step).
+
+**Why:** every AI call's provider cost and Klecx's charge, recorded **when it happens**, kept permanently, without content (A5). Today costs are recomputed from `generations.usage` with Klecx's charge prices instead of the provider's (see A5), and `generations` rows are deleted with their workspace.
 
 **Klecx:**
 - `lib/ai/provider-prices.ts`: the **provider price book**: per model key (and search, TTS, image), a list of `{ from: ISO date, in, out, audioIn?, perImage?, perSearchQuery?, perAudioSecond?, ttsTextIn? }` and a `PRICE_BOOK_VERSION`. Today's values (from CLAUDE.md, confirmed 2026-11-24 on the provider's Standard tab):
@@ -422,6 +476,10 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 
 ### Step 3.2 — Cost rollups and the cost API [K]
 
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-3-2-cost-api` from Klecx's `origin/dev`: the whole step (`cost_daily`, `cost_daily_accounts`, `revenue_daily`, `usage_snapshot_daily`, `rollup-costs` job, `/api/v1/admin/costs/*` routes).
+- `vyraxity/klecx-backoffice`: only the `CLAUDE.md` progress update (a small docs PR, or together with the next [B] step).
+
 **Why:** dashboards must stay fast at any volume, and the backoffice gets aggregates, not per-call lists (A4).
 
 **Klecx:**
@@ -445,6 +503,10 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 
 ### Step 3.3 — Cost dashboards [B]
 
+**Where the work happens:**
+- `vyraxity/klecx`: no change.
+- `vyraxity/klecx-backoffice` — branch `step/3-3-cost-dashboards` from `origin/dev`: the whole step (Overview, Costs pages, person's Costs tab).
+
 **Why:** see cost against revenue at a glance, and spot unprofitable patterns.
 
 **Backoffice (Costs section and Overview):**
@@ -463,17 +525,21 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 
 ### Step 3.4 — Vendor invoices, fixed costs and calibration [B]
 
+**Where the work happens:**
+- `vyraxity/klecx`: no change.
+- `vyraxity/klecx-backoffice` — branch `step/3-4-pnl-invoices` from `origin/dev`: the whole step (vendors, cost entries, cost settings, P&L page, Cloudinary usage job).
+
 **Why:** the full monthly P&L, and a check that AI estimates match the provider's invoice (A5 §4–6).
 
 **Schema (backoffice):**
 - `vendors`: `id`, `key` (`ai_provider`, `cloudinary`, `resend`, `vercel`, `database`, `upstash`, `sentry`, `domains`, `creem_fees`, `other`), `name`, `category` (`ai` | `infrastructure` | `payments` | `other`).
 - `cost_entries`: `id`, `vendorId`, `month` (yyyy-mm), `kind` (`invoice` | `estimate` | `recurring`), `amountMicroUsd`, `currency` + `originalAmount` (when not USD), `note`, `createdById`, timestamps. A recurring entry repeats every month until an end month and is replaced by that month's invoice.
-- `cost_settings`: Creem fee rate (percent + fixed per payment), storage $/GB fallback, monthly budget per vendor, effective from a month (history kept).
+- `cost_settings`: Creem fee rate (percent + fixed per payment; default 3.9 % + $0.40), storage $/GB fallback, monthly budget per vendor, effective from a month (history kept).
 
 **Backoffice:**
 - **Costs → Monthly P&L:** the formula in A5 §4 per month: revenue (from Klecx), refunds, fees (payload or rate), net revenue, AI cost (estimated, invoiced, calibrated), other vendors, contribution; 12-month trend.
 - **Costs → Vendors & invoices** (`costs.manage`): enter invoices and recurring costs, see estimated vs invoiced per vendor and the calibration factor.
-- **Cloudinary usage** (optional, if the owner agrees to a read-only key): a daily server job in the backoffice reads Cloudinary's Admin API usage (credits, storage, bandwidth) for the matching environment and stores the numbers as a daily `estimate`. Otherwise the storage estimate is Klecx's stored bytes × the configured rate.
+- **Cloudinary usage** (owner, 2026-11-30: yes, with a separate read-only key): a daily server job in the backoffice reads Cloudinary's Admin API usage (credits, storage, bandwidth) for the matching environment and stores the numbers as a daily `estimate`. Otherwise the storage estimate is Klecx's stored bytes × the configured rate.
 - All edits audited.
 
 **Env (optional):** `CLOUDINARY_USAGE_CLOUD_NAME`, `CLOUDINARY_USAGE_API_KEY`, `CLOUDINARY_USAGE_API_SECRET` (read-only use; never the upload credentials of Klecx).
@@ -481,6 +547,11 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 **Done when:** a month on preview shows a complete P&L with at least the AI cost and one fixed cost, and estimated vs invoiced for the AI provider after the owner enters the invoice.
 
 ### Step 3.5 — Cost alerts and budgets [K+B]
+
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-3-5-cost-alerts` from Klecx's `origin/dev`: new cost checks in `server/monitoring/alerts.ts`, `monitoring_settings` table, thresholds route.
+- `vyraxity/klecx-backoffice` — branch `step/3-5-cost-alerts` from `origin/dev`: alerts list entries for the new checks and the Budgets page.
+- Order: open the Klecx PR first; the backoffice PR merges after the Klecx one is on Klecx's `dev`.
 
 **Why:** catch a runaway cost (a bug, abuse, a price change) the same day.
 
@@ -494,12 +565,18 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 
 ### Step 4.1 — Find a person and the account page [K+B]
 
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-4-1-user-lookup` from Klecx's `origin/dev`: search, person, audit and sign-in-IP routes (section **Klecx**).
+- `vyraxity/klecx-backoffice` — branch `step/4-1-user-lookup` from `origin/dev`: global search, person page and its tabs, internal notes, IP reveal panel (section **Backoffice**).
+- Order: open the Klecx PR first; the backoffice PR merges after the Klecx one is on Klecx's `dev`.
+
 **Covers:** `ADMIN_CONSOLE.md` §5 (lookup), §14 (state), §15 (sign-in methods, read), §20 (two-factor state), §7/§16 (summary only; full views in Phase 5).
 
 **Klecx:**
 - `GET /api/v1/admin/users/search?q=` (`users.read`): by exact email, username, user id, Creem customer id or subscription id, or an email prefix (≥ 3 characters; with `users.pii` only). At most 20 results: id, masked or full email (per `users.pii`), username, plan, status flags, created date.
 - `GET /api/v1/admin/users/:id` (`users.read`; personal fields with `users.pii`): account (created, email verified, role, last sign-in, sessions count), state (`deletedAt`, `suspendedAt` + reason, credits `frozenAt`, two-factor on and whether locked now, deletion request and purge date), sign-in methods (provider names only), subscription summary and effective plan, credit balance (plan + top-up) and current allowance, counts (owned workspaces and projects, memberships in others', collaborators), collaborator grace state, recent audit entries (actions, dates, admin emails; no metadata beyond ids and reasons), support tickets count, exports count.
 - `GET /api/v1/admin/users/:id/audit?cursor` (`users.read`): the person's full `audit_logs` history.
+- `GET /api/v1/admin/users/:id/sign-in-ips` (needs `users.ip` with `ipSubject` = this id in the token, A3): the person's sessions' IP address, browser, created and last active, newest first, 50 at most. Audit `ADMIN_VIEWED_IPS` with the approval id.
 
 **Backoffice:**
 - Global search in the top bar (Enter → results page; a single exact match opens the person).
@@ -507,9 +584,16 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 - **Internal notes** (backoffice table `user_notes`: `klecxUserId`, `adminId`, `body`, `createdAt`, `editedAt`; `support.manage`): free text by admins about the person, never sent to Klecx; shown on every tab.
 - Every page view of a person with `users.pii` is written to the backoffice audit (`user.viewed`, no data), so who looked at whom is traceable.
 
-**Done when:** support can find a person by email or Creem id and see their state in one page.
+- **Sign-in IPs** panel on the person's page: hidden; "Request to see IP addresses" (`users.ip.request`, reason required) creates an approval request; once the Owner or an Admin approves, the requester sees the list for 1 hour.
+
+**Done when:** support can find a person by email or Creem id and see their state in one page, and an approved IP reveal shows the IPs for an hour and then hides them.
 
 ### Step 4.2 — Account actions [K+B]
+
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-4-2-account-actions` from Klecx's `origin/dev`: revoke-sessions, rename-username, reserved-username-conflicts routes; `identityCheck` on reset-two-factor.
+- `vyraxity/klecx-backoffice` — branch `step/4-2-account-actions` from `origin/dev`: the Actions menu and the Reserved usernames page.
+- Order: open the Klecx PR first; the backoffice PR merges after the Klecx one is on Klecx's `dev`.
 
 **Covers:** §14 (suspend, freeze), §9 (username limit), §24 (rename), §20 (two-factor reset), sessions.
 
@@ -519,11 +603,16 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 - `GET /api/v1/admin/users/reserved-username-conflicts` (`users.read`): what `scripts/list-reserved-username-conflicts.mjs` prints.
 - `reset-two-factor` takes `{ identityCheck }` (required note of how identity was verified), stored in the audit metadata.
 
-**Backoffice:** an **Actions** menu on the person's page, each action shown only with its permission, each with `ConfirmDialog` + reason (and step-up where A3 says): Suspend (with "also freeze credits"), Unsuspend, Freeze / Unfreeze credits, Reset username limit, Rename username, Reset two-factor (identity-check note required), End all sessions. People → **Reserved usernames** lists conflicts with a rename button.
+**Backoffice:** an **Actions** menu on the person's page, each action shown only with its permission, each with `ConfirmDialog` + reason (and step-up where A3 says): Suspend (with "also freeze credits"), Unsuspend, Freeze / Unfreeze credits, Reset username limit, Rename username, Reset two-factor (identity-check note required), End all sessions. (These act on Klecx accounts; the Owner rules of A3 are about backoffice staff accounts.) People → **Reserved usernames** lists conflicts with a rename button.
 
 **Done when:** each action works on preview, shows on the person's history in both apps, and is refused for an admin without the permission.
 
 ### Step 4.3 — Account access recovery [K+B]
+
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-4-3-access-recovery` from Klecx's `origin/dev`: change-email, remove sign-in method, send-password-link routes.
+- `vyraxity/klecx-backoffice` — branch `step/4-3-access-recovery` from `origin/dev`: the Recovery panel.
+- Order: open the Klecx PR first; the backoffice PR merges after the Klecx one is on Klecx's `dev`.
 
 **Covers:** §15.
 
@@ -537,6 +626,11 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 **Done when:** on preview, support moves a test account to a new email and the test person signs in with it.
 
 ### Step 4.4 — Deletions and data exports [K+B]
+
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-4-4-deletions-exports` from Klecx's `origin/dev`: deletions list, restore, purged-ids and export routes; `restoreAccount()` refactor.
+- `vyraxity/klecx-backoffice` — branch `step/4-4-deletions-exports` from `origin/dev`: Deletions page, Exports tab, the daily note clean-up job.
+- Order: open the Klecx PR first; the backoffice PR merges after the Klecx one is on Klecx's `dev`.
 
 **Covers:** §18, §19.
 
@@ -553,6 +647,11 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 
 ### Step 4.5 — Support tickets [K+B]
 
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-4-5-support-tickets` from Klecx's `origin/dev`: support ticket list, detail and status routes.
+- `vyraxity/klecx-backoffice` — branch `step/4-5-support-tickets` from `origin/dev`: Support inbox, ticket page, `ticket_notes`.
+- Order: open the Klecx PR first; the backoffice PR merges after the Klecx one is on Klecx's `dev`.
+
 **Covers:** §11.
 
 **Klecx:**
@@ -566,6 +665,11 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 
 ### Step 4.6 — Collaborator-limit grace periods [K+B]
 
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-4-6-member-limit-graces` from Klecx's `origin/dev`: grace list, extend and restore routes (`extendGrace()`).
+- `vyraxity/klecx-backoffice` — branch `step/4-6-member-limit-graces` from `origin/dev`: the Over collaborator limit page.
+- Order: open the Klecx PR first; the backoffice PR merges after the Klecx one is on Klecx's `dev`.
+
 **Covers:** §8.
 
 **Klecx:** `GET /api/v1/admin/member-limit-graces?state=active|enforced` (`users.read`), `POST /api/v1/admin/users/:id/member-limit-grace/extend { days ≤ 30, reason }` and `POST /api/v1/admin/users/:id/member-limit-grace/restore { reason }` (`collaborators.manage`; `restoreWithinLimit()` / a new `extendGrace()`), audited.
@@ -575,6 +679,11 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 **Done when:** a seeded over-limit owner on preview shows with the right end date and can be extended.
 
 ### Step 4.7 — Blocked sign-up email domains [K+B]
+
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-4-7-blocked-domains` from Klecx's `origin/dev`: `blocked_email_domains` table, sign-up check reads it, admin routes.
+- `vyraxity/klecx-backoffice` — branch `step/4-7-blocked-domains` from `origin/dev`: the Blocked domains page.
+- Order: open the Klecx PR first; the backoffice PR merges after the Klecx one is on Klecx's `dev`.
 
 **Covers:** §10.
 
@@ -587,6 +696,11 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 ## Phase 5 — Billing and credits
 
 ### Step 5.1 — Subscriptions and their actions [K+B]
+
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-5-1-subscriptions` from Klecx's `origin/dev`: subscription read, cancel, change-plan, clear-dispute and refund-approval routes (and the clear-dispute service).
+- `vyraxity/klecx-backoffice` — branch `step/5-1-subscriptions` from `origin/dev`: Billing tab, Disputes page.
+- Order: open the Klecx PR first; the backoffice PR merges after the Klecx one is on Klecx's `dev`.
 
 **Covers:** §5, §6, §12, §1.
 
@@ -603,19 +717,29 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 
 ### Step 5.2 — Credits: balance, grants, history, adjustments [K+B]
 
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-5-2-credits` from Klecx's `origin/dev`: credits, credit-history, usage and adjust routes (adjust checks the approval).
+- `vyraxity/klecx-backoffice` — branch `step/5-2-credits` from `origin/dev`: Credits tab, Adjust credits with four-eyes requests, Adjustments page.
+- Order: open the Klecx PR first; the backoffice PR merges after the Klecx one is on Klecx's `dev`.
+
 **Covers:** §3, §7, §16.
 
 **Klecx:**
 - `GET /api/v1/admin/users/:id/credits` (`credits.read`): balance (plan, top-up), frozen, current allowance (`allowancePlan`, `allowanceKey`), next reset, `decideGrant()`'s explanation of the next grant, last grants/expiries/refunds.
 - `GET /api/v1/admin/users/:id/credit-history?cursor&type&format=csv` (`credits.read`): `listCreditHistory()` for that person, without workspace titles (A4).
 - `GET /api/v1/admin/users/:id/usage/summary|timeseries|by-member` (`credits.read`): the `server/services/usage.ts` functions for that person, member names replaced by ids unless `users.pii`.
-- `POST /api/v1/admin/users/:id/credits/adjust { delta, reason, category }` (`credits.adjust`): `adjust()` with the admin as actor (ADJUST ledger entry, idempotency key from the request); `category` = `lost_payment` | `outage_compensation` | `support_gesture` | `correction` | `other`. The token carries the admin's **adjustment limit**; Klecx refuses above it (defence in depth). A negative adjustment never takes the balance below 0.
+- `POST /api/v1/admin/users/:id/credits/adjust { delta, reason, category }` (`credits.adjust`): `adjust()` with the admin as actor (ADJUST ledger entry, idempotency key from the request); `category` = `lost_payment` | `outage_compensation` | `support_gesture` | `correction` | `other`. The token carries the admin's **adjustment limit**; above it Klecx requires the token's `approvalId` and approved `delta` (four eyes, A3) and records the approval id in `audit_logs` (defence in depth). A negative adjustment never takes the balance below 0.
 
-**Backoffice:** the person's **Credits** tab: balance and allowance card ("why do I have N credits?"), history table with filters and CSV, usage charts, **Adjust credits** (amount, category, reason; above the role's limit → step-up and owner role, or a second admin's approval if the owner chooses that in Part D). Billing → **Adjustments**: every adjustment, by whom and why, with monthly totals per category.
+**Backoffice:** the person's **Credits** tab: balance and allowance card ("why do I have N credits?"), history table with filters and CSV, usage charts, **Adjust credits** (amount, category, reason; above the requester's role limit, or over 5,000 credits for anyone, it becomes an approval request (A3, four eyes) and runs only after another staff member approves it). Billing → **Adjustments**: every adjustment, by whom and why, with monthly totals per category.
 
 **Done when:** support adds 100 credits to a test account on preview, the person sees them, and the adjustment shows in both apps' audit and in the person's history.
 
 ### Step 5.3 — Billing events inbox, re-run, checkout troubleshooting [K+B]
+
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-5-3-billing-events` from Klecx's `origin/dev`: billing-event list/detail/re-run and checkouts routes.
+- `vyraxity/klecx-backoffice` — branch `step/5-3-billing-events` from `origin/dev`: Events inbox, event page, Checkouts on the Billing tab.
+- Order: open the Klecx PR first; the backoffice PR merges after the Klecx one is on Klecx's `dev`.
 
 **Covers:** §4, §13.
 
@@ -631,15 +755,25 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 
 ### Step 5.4 — Dispute evidence pack [K+B]
 
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-5-4-dispute-evidence` from Klecx's `origin/dev`: the dispute-evidence route.
+- `vyraxity/klecx-backoffice` — branch `step/5-4-dispute-evidence` from `origin/dev`: the Download evidence button.
+- Order: open the Klecx PR first; the backoffice PR merges after the Klecx one is on Klecx's `dev`.
+
 **Covers:** §2.
 
-**Klecx:** `GET /api/v1/admin/subscriptions/:id/dispute-evidence?paymentId=` (`billing.read`): a ZIP (or JSON the backoffice zips) with the payment's billing events, the consent to immediate start (wording version and time), the credit ledger and usage of that payment's period (dates, credits, kinds and counts only; no content), sign-in dates (no IPs unless the owner decides otherwise), and the plan's terms version.
+**Klecx:** `GET /api/v1/admin/subscriptions/:id/dispute-evidence?paymentId=` (`billing.read`): a ZIP (or JSON the backoffice zips) with the payment's billing events, the consent to immediate start (wording version and time), the credit ledger and usage of that payment's period (dates, credits, kinds and counts only; no content), sign-in dates (IP addresses only if an IP reveal for that person was approved, A3), and the plan's terms version.
 
 **Backoffice:** "Download evidence" on a disputed subscription, audited.
 
 **Done when:** a test dispute on preview produces a pack the owner agrees is enough for Creem.
 
 ### Step 5.5 — Subscriptions out of step with Creem [K+B]
+
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-5-5-billing-drift` from Klecx's `origin/dev`: `billing_drifts` table written by `reconcile-billing`, drift list/resync/dismiss routes.
+- `vyraxity/klecx-backoffice` — branch `step/5-5-billing-drift` from `origin/dev`: the Drift page.
+- Order: open the Klecx PR first; the backoffice PR merges after the Klecx one is on Klecx's `dev`.
 
 **Covers:** §23.
 
@@ -653,6 +787,10 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 
 ### Step 6.1 — Feature switches and the AI kill switch [B]
 
+**Where the work happens:**
+- `vyraxity/klecx`: no change. The routes exist (moved to tokens in Step 2.1).
+- `vyraxity/klecx-backoffice` — branch `step/6-1-feature-switches` from `origin/dev`: the whole step (Feature switches page, paused banner).
+
 **Covers:** §25 (Klecx routes exist; moved to tokens in Step 2.1).
 
 **Backoffice:** Operations → **Feature switches**: every switch with state, "off by environment variable" (can't be changed here), pause reason, since, by whom; pause/resume with a required reason; `ai` and `signups` need step-up and typed confirmation ("pause ai"); history from Klecx's `audit_logs` (`FEATURE_PAUSED` / `FEATURE_RESUMED`). Linked from cost and provider alerts. A banner in the backoffice top bar when any switch is paused.
@@ -661,6 +799,10 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 
 ### Step 6.2 — Metrics dashboards [B]
 
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-6-2-metrics-dashboards` from Klecx's `origin/dev`: only if the owner wants the per-person limit-hits view: `GET /api/v1/admin/limit-hits`. Otherwise no change.
+- `vyraxity/klecx-backoffice` — branch `step/6-2-metrics-dashboards` from `origin/dev`: the Metrics page.
+
 **Covers:** §21 (metrics part).
 
 **Backoffice:** Operations → **Metrics** from `GET /api/v1/admin/metrics` (`metrics.read`): calls per day and kind, success rate and failures by category, time to first token and total time (p50/p95) per model, searches, transcription and read-aloud seconds, Asks per workspace and depth, notes, refunds, disputes, webhook failures, sign-up funnel, plan-limit hits (with the per-person view when Klecx adds `GET /api/v1/admin/limit-hits?userId` in this step's small [K] part if the owner wants it). Cost numbers link to the Costs section (one source of truth: Phase 3).
@@ -668,6 +810,11 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 **Done when:** every metric in the endpoint has a chart or a table.
 
 ### Step 6.3 — Alerts inbox [K+B]
+
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-6-3-alerts-inbox` from Klecx's `origin/dev`: acknowledge/snooze columns on `monitoring_alerts`, acknowledge and snooze routes.
+- `vyraxity/klecx-backoffice` — branch `step/6-3-alerts-inbox` from `origin/dev`: the Alerts page.
+- Order: open the Klecx PR first; the backoffice PR merges after the Klecx one is on Klecx's `dev`.
 
 **Covers:** §21 (alerts part).
 
@@ -679,6 +826,11 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 
 ### Step 6.4 — Background jobs [K+B]
 
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-6-4-background-jobs` from Klecx's `origin/dev`: jobs list, runs and run-now routes.
+- `vyraxity/klecx-backoffice` — branch `step/6-4-background-jobs` from `origin/dev`: the Jobs page.
+- Order: open the Klecx PR first; the backoffice PR merges after the Klecx one is on Klecx's `dev`.
+
 **Covers:** §22.
 
 **Klecx:** `GET /api/v1/admin/jobs` (`jobs.read`): each job with group, schedule, last run (status, counts, duration, error code), last success, lease state. `GET /api/v1/admin/jobs/:job/runs?cursor`. `POST /api/v1/admin/jobs/:job/run` (`jobs.run`): calls `runJob()` directly (not the cron secret), respects the lease, returns the counts; audited.
@@ -688,6 +840,11 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 **Done when:** "Run now" for `prune-job-runs` on preview shows the new run in the history.
 
 ### Step 6.5 — Read-aloud cache [K+B]
+
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-6-5-speech-cache` from Klecx's `origin/dev`: speech-cache list and delete routes (and, if missing, a "copy diagnostic id" in the player).
+- `vyraxity/klecx-backoffice` — branch `step/6-5-speech-cache` from `origin/dev`: the Read-aloud cache page.
+- Order: open the Klecx PR first; the backoffice PR merges after the Klecx one is on Klecx's `dev`.
 
 **Covers:** §17.
 
@@ -701,18 +858,31 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 
 ### Step 7.1 — Security pass [K+B]
 
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-7-1-security-pass` from Klecx's `origin/dev`: its part of the checklist (`docs/security-review.md`), fixes found.
+- `vyraxity/klecx-backoffice` — branch `step/7-1-security-pass` from `origin/dev`: `docs/security.md`, fixes found.
+- Order: open the Klecx PR first; the backoffice PR merges after the Klecx one is on Klecx's `dev`.
+
 - Review against A2–A4 and A7 with a checklist in `docs/security.md` (backoffice) and a section in Klecx's `docs/security-review.md`: token verification (expiry, replay, audience, path binding), permission coverage tests, privacy DTO test, step-up on every action A3 lists, rate limits, CSP, cookies, session limits, audit completeness (a test that every write route writes an audit row), no secrets in logs, dependency audit, Gitleaks on both repositories.
 - An external review (the same reviewer as Klecx's G2 if possible) of the token bridge and the credit/billing actions.
 - Load: the cost and metrics pages with a year of seeded data stay under 1 s.
 
 ### Step 7.2 — Retire Klecx's cookie admin path [K]
 
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-7-2-retire-cookie-admin` from Klecx's `origin/dev`: the whole step (remove the cookie admin path, docs).
+- `vyraxity/klecx-backoffice`: only the `CLAUDE.md` progress update (a small docs PR, or together with the next [B] step).
+
 - Remove the `User.role = ADMIN` cookie access to `/api/v1/admin/*` (Step 2.1 kept it for local development). Keep the `role` column (harmless) or drop it in a later cleanup with the owner's agreement. Update `CLAUDE.md`, `docs/admin-api.md`, `ADMIN_CONSOLE.md` (mark built entries).
 
 ### Step 7.3 — Go-live [B, owner]
 
+**Where the work happens:**
+- `vyraxity/klecx` — branch `step/bo-7-3-go-live` from Klecx's `origin/dev`: only production environment variables (`BACKOFFICE_PUBLIC_KEYS`, `BACKOFFICE_AUDIENCE`); no code.
+- `vyraxity/klecx-backoffice` — branch `step/7-3-go-live` from `origin/dev`: `docs/runbook.md`, production setup.
+
 - Production backoffice database; production signing key pair (new, never the preview one); Klecx production `BACKOFFICE_PUBLIC_KEYS` / `BACKOFFICE_AUDIENCE=klecx-production`; bootstrap the production owner; invite the team with their roles; check every section against production in read-only use first.
-- Runbook `docs/runbook.md`: key rotation, an admin who lost their phone (another owner resets their two-factor in Admins; the last owner uses the bootstrap script's recovery mode on the server, documented), incident steps (kill switch first, then investigate), monthly cost close (enter invoices, review calibration, P&L).
+- Runbook `docs/runbook.md`: key rotation, an admin who lost their phone (the Owner or an Admin resets their two-factor in Admins; if the Owner is locked out, an Admin resets the Owner's two-factor only through the server-side recovery script, documented, run by whoever controls the production environment), incident steps (kill switch first, then investigate), monthly cost close (enter invoices, review calibration, P&L).
 - Keep deployment protection on production; consider Vercel's IP allow-listing or a VPN if the team grows.
 
 ---
@@ -751,15 +921,17 @@ Taxes: Creem is the merchant of record and handles sales tax/VAT. Step 3.2 check
 
 ---
 
-# Part D — Decisions the owner still has to make
+# Part D — Decisions
 
-Recommendations in **bold**; until decided, steps follow the recommendation. Record answers in `CLAUDE.md` ("Key decisions").
+Answered by the owner on 2026-11-30 (also in `CLAUDE.md`, "Key decisions"):
 
-1. **Domains:** **`backoffice.klecx.com` and `backoffice-dev.klecx.com`**, or a less guessable name (it is protected by sign-in and 2FA either way).
-2. **Admin sign-in:** **email + password + TOTP** (works without a company Google Workspace) vs Google sign-in restricted to a company domain (needs Vyraxity's Google Workspace).
-3. **Large credit adjustments:** **step-up + owner role** above a role's limit vs a second admin's approval ("four eyes"). Four eyes is safer but slower with a small team.
-4. **Creem fees:** the fee rate to use until real fees are known (check Creem's pricing page and the payout report; Step 3.2 checks whether webhook payloads carry the fee).
-5. **Cloudinary usage API:** **yes, with a separate read-only key** vs estimates from stored bytes only.
-6. **IP addresses in evidence packs and the account page:** Klecx stores session IPs (Better Auth). **Not shown** by default; shown in dispute evidence only if Creem asks.
-7. **Per-call cost rows:** **never shown** in the backoffice (aggregates only, the owner's request) vs a restricted `costs.calls` permission for debugging anomalies. Can be added later without schema changes.
-8. **Language:** **English only** for the backoffice.
+1. **Domains:** `backoffice.klecx.com` (production) and `backoffice-dev.klecx.com` (preview).
+2. **Admin sign-in:** email + password (+ mandatory TOTP). Limiting staff to company email domains comes later, through `ALLOWED_ADMIN_EMAIL_DOMAINS` (Step 1.2), without a code change.
+3. **Large credit adjustments:** **four eyes**: a second staff member approves (A3, Step 1.3, Step 5.2).
+4. **Creem fees:** 3.9 % + $0.40 per payment (the default in cost settings, Step 3.4; replaced by real fees when Creem reports them).
+5. **Cloudinary usage API:** yes, with a separate **read-only** key (Step 3.4).
+6. **IP addresses:** never shown by default; shown for one person for 1 hour after the **Owner or an Admin** approves a reveal request (A3), audited in both apps.
+7. **Per-call cost rows:** **not shown in the backoffice** (recommendation accepted by default; the owner can change it). Aggregates per day × kind × model × plan and per account per day answer every cost question in this guide, including "why did this account cost so much on Tuesday". Klecx keeps the per-call rows (`ai_cost_records`, numbers only, no content) so totals can be recomputed and an engineer can investigate a pricing bug with database access. If a real need appears later, add a restricted, four-eyes "anomaly drill-down" listing one account's calls for one day as numbers only (tokens, cost, credits, kind, model), never content; it needs no schema change.
+8. **Language:** English only.
+
+Still open: none. Add new questions here with a recommendation when a step finds one.
