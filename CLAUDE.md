@@ -13,8 +13,8 @@ Context for Claude Code sessions in this repository. Read this first, then the g
 ## Progress (update in every PR)
 
 - **Guide written:** 2026-11-30 (version 1.1: owner's answers to Part D, Admin role, four eyes, per-step repositories).
-- **Done:** Step 1.1 (repository scaffold, 2026-11-30, PR #2); Step 1.2 (backoffice database and admin sign-in, 2026-11-30, branch `step/1-2-admin-auth`).
-- **Next:** Step **1.3** (roles, permissions and admin management). Step **3.1** (Klecx-only: provider price book and per-call cost records) can be done at any time and should go in **before Klecx's production launch**: AI calls made before it can only be estimated from `generations`, whose rows are deleted with their workspace.
+- **Done:** Step 1.1 (repository scaffold, 2026-11-30, PR #2); Step 1.2 (backoffice database and admin sign-in, 2026-11-30, branch `step/1-2-admin-auth`); Step 2.1 [K] (admin API authentication in Klecx, 2026-12-10, Klecx branch `step/bo-2-1-admin-api-auth`).
+- **Next:** Wave 1 continues: Step **1.3** (roles, permissions and admin management) and Step **3.1** [K]; then Wave 2 with Step **2.2** (Klecx client and connection page, the next [B] step that uses Step 2.1; plan in `docs/implementation-waves.md`). Step **3.1** (Klecx-only: provider price book and per-call cost records) can be done at any time and should go in **before Klecx's production launch**: AI calls made before it can only be estimated from `generations`, whose rows are deleted with their workspace.
 - **Minimum first release:** 1.1–1.4, 2.1–2.2, 3.1–3.3, 4.1–4.2, 5.1–5.3, 6.1, 7.1.
 
 When a step is done, move it to "Done" with its date and PR link(s), set "Next", and add any decision it made under "Key decisions".
@@ -126,5 +126,13 @@ Each environment has its own backoffice database and its own signing key pair. O
   - **Invitations** store `roleKeys` (e.g. `["owner"]`), not role ids: the roles table comes with Step 1.3, which assigns them on acceptance. "An Owner exists" = an accepted, or pending and unexpired, invitation with `owner` (Step 1.3 switches it to `admin_roles`). The admin row is created as `INVITED` at invitation time; acceptance sets the name and password and makes it `ACTIVE`; there is no sign-in without a password. `scripts/bootstrap-owner.mjs` repeats `createInvitation()`'s rules in plain SQL (it runs without the app's TypeScript); the tests run it.
   - **Sign-in alert email** only for full sign-ins (after the code), not for the password-only session that can reach nothing but the setup page.
   - **Deployed environments** require `RESEND_API_KEY`, `EMAIL_FROM`, `UPSTASH_REDIS_REST_*` (`server/env.ts`); locally emails are printed and rate limits are in memory. Only the `dev` preview build and production builds migrate (`scripts/migrate-on-build.mjs`, by branch name: no `MIGRATE_ON_PREVIEW` variable). `package.json` `overrides` pins `effect` under `@prisma/config` to `^3.22.5`, as in Klecx (same advisory): remove it with Klecx's.
+
+- **2026-12-10 — Admin API authentication in Klecx (Step 2.1, details in Klecx's `docs/admin-api.md`):**
+  - **The token contract Step 2.2 must sign:** header `alg: EdDSA`, `kid` = `BACKOFFICE_KEY_ID`; claims `iss: "klecx-backoffice"`, `aud` = `KLECX_AUDIENCE`, `sub` (admin id), `email`, `perms` (string array), `jti` (16–128 chars, unique), `iat`, `exp` (**at most 60 s after `iat`**), `htm` (method), `htu` (path + query exactly as requested), `bh` = base64url SHA-256 of the body exactly as sent (**required for every method except GET/HEAD**; the hash of `""` for an empty body), optional `rid` (request id, ≤ 128) and `reason` (≤ 500). Writes send `Idempotency-Key`. Klecx stores `rid`, `reason` and the idempotency key in its `audit_logs` row.
+  - **Answers:** `{ data }` on success; refusals are 401 `admin_token_invalid` (any token problem; the cause is only in Klecx's logs) and 403 `admin_permission_missing` (`details.permission`); 429 `rate_limited` above 300 calls a minute per admin.
+  - **`GET /api/v1/admin/meta`** (any valid token, no permission): `{ environment, version, permissions, routes: [{ method, path, permission | null }] }`, for the connection page and the contract test.
+  - **Klecx's copy of the catalog** is `lib/admin/permissions.ts`: a new permission goes into the backoffice catalog first, then there.
+  - **Every Klecx admin answer goes through an allow-list DTO** (`lib/schemas/admin/responses.ts` in Klecx); the backoffice's zod schemas in `lib/schemas/klecx/*` mirror them.
+  - **Keys:** `node scripts/generate-signing-key.mjs <local|preview|production>` in Klecx prints `BACKOFFICE_KEY_ID`, `BACKOFFICE_SIGNING_KEY` (backoffice) and `BACKOFFICE_PUBLIC_KEYS` (Klecx). Until the backoffice screens exist, `scripts/admin-call.mjs` in Klecx signs a single call from a terminal (preview and production refuse the old cookie path).
 
 (Guide Part D lists the owner's answers of 2026-11-30; no decision is open.)
