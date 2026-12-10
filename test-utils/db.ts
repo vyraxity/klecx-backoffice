@@ -1,4 +1,5 @@
 import { db } from "@/server/db/client";
+import { syncBuiltInRoles } from "@/server/services/roles";
 
 /**
  * Empties the backoffice tables. Test files run one at a time (`maxWorkers: 1`
@@ -8,7 +9,12 @@ import { db } from "@/server/db/client";
 export async function resetDb() {
   const name = new URL(process.env.DATABASE_URL ?? "").pathname.slice(1);
   if (!/(^|_)(test|ci|e2e)(_|$)/.test(name)) {
-    throw new Error(`Tests only run on a throwaway database (name with _test, _ci or _e2e), not "${name}".`);
+    throw new Error(
+      `Tests only run on a throwaway database (name with _test, _ci or _e2e), not "${name}".`
+    );
   }
-  await db.$executeRaw`TRUNCATE admin_invitations, two_factors, verifications, accounts, sessions, admins CASCADE`;
+  // TRUNCATE skips the audit log's append-only trigger (it guards row updates and deletes).
+  await db.$executeRaw`TRUNCATE admin_audit_log, approval_requests, ownership_transfers, admin_roles, admin_invitations, two_factors, verifications, accounts, sessions, admins CASCADE`;
+  await db.$executeRaw`DELETE FROM roles WHERE built_in = false`;
+  await syncBuiltInRoles();
 }

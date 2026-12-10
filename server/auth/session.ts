@@ -94,7 +94,7 @@ export async function requireAdmin(opts: { allowWithoutTwoFactor?: boolean } = {
 export class AdminAuthError extends Error {
   constructor(
     readonly status: 401 | 403,
-    readonly code: "signed_out" | "two_factor_required"
+    readonly code: "signed_out" | "two_factor_required" | "forbidden"
   ) {
     super(code);
     this.name = "AdminAuthError";

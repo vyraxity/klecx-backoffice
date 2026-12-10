@@ -5,6 +5,7 @@ import { acceptInvitation, createInvitation } from "@/server/services/invitation
 import { confirmTwoFactorSetup, signInWithPassword, startTwoFactorSetup } from "@/server/auth/flows";
 import { AdminAuthError, getAdminSession, requireAdminForApi } from "@/server/auth/session";
 import { disableAdmin } from "@/server/services/admins";
+import { staff } from "@/test-utils/actors";
 import { resetMemoryLimits } from "@/server/rate-limit";
 import { SESSION_IDLE_SECONDS, SESSION_MAX_AGE_SECONDS } from "@/lib/auth/policy";
 import { isPasswordPwned, shouldRefusePassword } from "@/server/auth/pwned-passwords";
@@ -46,7 +47,8 @@ describe("session rules", () => {
     await db.admin.update({ where: { id: admin.id }, data: { twoFactorEnabled: true } });
     expect(await db.session.count({ where: { userId: admin.id } })).toBe(2);
 
-    await disableAdmin(admin.id, null);
+    const { actor } = await staff(["owner"]);
+    await disableAdmin(actor, admin.id, "Left the company");
     expect(await db.session.count({ where: { userId: admin.id } })).toBe(0);
     expect(await getAdminSession(jar.headers())).toMatchObject({ state: "signed_out" });
     // And can't sign in again.
