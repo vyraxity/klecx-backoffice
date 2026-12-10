@@ -35,22 +35,33 @@ model Admin {
   sessions           Session[]
   accounts           Account[]
   twoFactors         TwoFactor[]
-  invitationsSent    AdminInvitation[] @relation("InvitedBy")
-  invitationAccepted AdminInvitation[] @relation("InvitedAdmin")
+  invitationsSent    AdminInvitation[]   @relation("InvitedBy")
+  invitationAccepted AdminInvitation[]   @relation("InvitedAdmin")
+  roles              AdminRole[]         @relation("RoleHolder")
+  rolesGranted       AdminRole[]         @relation("RoleGrantedBy")
+  auditEntries       AdminAuditLog[]
+  approvalsRequested ApprovalRequest[]   @relation("ApprovalRequester")
+  approvalsDecided   ApprovalRequest[]   @relation("ApprovalDecider")
+  approvalsExecuted  ApprovalRequest[]   @relation("ApprovalExecutor")
+  transfersFrom      OwnershipTransfer[] @relation("TransferFrom")
+  transfersTo        OwnershipTransfer[] @relation("TransferTo")
 
   @@map("admins")
 }
 
 model Session {
-  id        String   @id
-  userId    String   @map("admin_id")
-  token     String   @unique
-  expiresAt DateTime @map("expires_at")
-  ipAddress String?  @map("ip_address")
-  userAgent String?  @map("user_agent")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-  admin     Admin    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id        String    @id
+  userId    String    @map("admin_id")
+  token     String    @unique
+  expiresAt DateTime  @map("expires_at")
+  ipAddress String?   @map("ip_address")
+  userAgent String?   @map("user_agent")
+  /// Last step-up (a fresh two-factor code) in this session; high-impact actions
+  /// need it within 5 minutes (guide A3). Unknown to Better Auth.
+  stepUpAt  DateTime? @map("step_up_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  admin     Admin     @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@map("sessions")
@@ -106,8 +117,8 @@ model TwoFactor {
 }
 
 /// An invitation link (48 h). Only the SHA-256 of its token is stored.
-/// `roleKeys` = the roles given on acceptance (keys of the built-in roles,
-/// e.g. "owner"); Step 1.3 adds the roles table and assigns them.
+/// `roleKeys` = the roles given on acceptance (`roles.key`, which never
+/// changes): `acceptInvitation()` turns them into `admin_roles` rows.
 model AdminInvitation {
   id          String    @id @default(uuid())
   email       String
@@ -124,4 +135,141 @@ model AdminInvitation {
 
   @@index([email])
   @@map("admin_invitations")
+}
+
+/// A set of permissions (guide A3). Built-in roles (`builtIn`, id = key) take
+/// their permissions from `lib/permissions/catalog.ts` and can't be edited;
+/// custom roles are made in the Roles screen. Never deleted.
+model Role {
+  id                     String      @id @default(uuid())
+  key                    String      @unique
+  name                   String
+  description            String      @default("")
+  builtIn                Boolean     @default(false) @map("built_in")
+  permissions            String[]
+  /// Credits per adjustment without approval; null = may not adjust credits.
+  creditAdjustLimit      Int?        @map("credit_adjust_limit")
+  /// Credits per day without approval; null = no daily limit.
+  creditAdjustDailyLimit Int?        @map("credit_adjust_daily_limit")
+  createdById            String?     @map("created_by_id")
+  createdAt              DateTime    @default(now()) @map("created_at")
+  updatedAt              DateTime    @updatedAt @map("updated_at")
+  holders                AdminRole[]
+
+  @@map("roles")
+}
+
+/// Who holds which role. A database trigger allows one holder of `owner`.
+model AdminRole {
+  adminId     String   @map("admin_id")
+  roleId      String   @map("role_id")
+  grantedById String?  @map("granted_by_id")
+  grantedAt   DateTime @default(now()) @map("granted_at")
+  admin       Admin    @relation("RoleHolder", fields: [adminId], references: [id])
+  role        Role     @relation(fields: [roleId], references: [id])
+  grantedBy   Admin?   @relation("RoleGrantedBy", fields: [grantedById], references: [id])
+
+  @@id([adminId, roleId])
+  @@index([roleId])
+  @@map("admin_roles")
+}
+
+enum AuditResult {
+  ok
+  refused
+  error
+}
+
+/// Every write made in the backoffice (guide Step 1.3). Never updated or
+/// deleted (a database trigger refuses both). `metadata` holds ids and
+/// numbers only, never personal details.
+model AdminAuditLog {
+  id         String      @id @default(uuid(7))
+  adminId    String?     @map("admin_id")
+  action     String
+  permission String?
+  targetType String?     @map("target_type")
+  targetId   String?     @map("target_id")
+  reason     String?
+  metadata   Json?
+  requestId  String?     @map("request_id")
+  result     AuditResult
+  ip         String?
+  createdAt  DateTime    @default(now()) @map("created_at")
+  admin      Admin?      @relation(fields: [adminId], references: [id])
+
+  @@index([adminId, createdAt])
+  @@index([targetType, targetId, createdAt])
+  @@index([action, createdAt])
+  @@index([createdAt])
+  @@map("admin_audit_log")
+}
+
+enum ApprovalKind {
+  credit_adjustment
+  ip_reveal
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REFUSED
+  EXPIRED
+  EXECUTED
+}
+
+/// Four eyes (guide A3): an action that a second staff member must approve
+/// before it runs. `payload` is the exact change (ids and numbers only).
+model ApprovalRequest {
+  id           String         @id @default(uuid(7))
+  kind         ApprovalKind
+  requesterId  String         @map("requester_id")
+  /// The Klecx user the action is about.
+  targetUserId String         @map("target_user_id")
+  payload      Json
+  reason       String
+  status       ApprovalStatus @default(PENDING)
+  deciderId    String?        @map("decider_id")
+  decisionNote String?        @map("decision_note")
+  decidedAt    DateTime?      @map("decided_at")
+  /// Unanswered requests expire 24 h after they're made.
+  expiresAt    DateTime       @map("expires_at")
+  /// Once approved: until when it can run (credit adjustments, 24 h) or apply (IP reveals, 1 h).
+  validUntil   DateTime?      @map("valid_until")
+  executedAt   DateTime?      @map("executed_at")
+  executedById String?        @map("executed_by_id")
+  createdAt    DateTime       @default(now()) @map("created_at")
+  requester    Admin          @relation("ApprovalRequester", fields: [requesterId], references: [id])
+  decider      Admin?         @relation("ApprovalDecider", fields: [deciderId], references: [id])
+  executedBy   Admin?         @relation("ApprovalExecutor", fields: [executedById], references: [id])
+
+  @@index([status, expiresAt])
+  @@index([requesterId, createdAt])
+  @@index([targetUserId, kind, status])
+  @@map("approval_requests")
+}
+
+enum OwnershipTransferStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+  CANCELED
+  EXPIRED
+}
+
+/// The Owner role moves only this way (guide A3): the Owner offers it to an
+/// active Admin, who accepts within 48 h; both sides with step-up.
+model OwnershipTransfer {
+  id        String                  @id @default(uuid(7))
+  fromId    String                  @map("from_id")
+  toId      String                  @map("to_id")
+  status    OwnershipTransferStatus @default(PENDING)
+  expiresAt DateTime                @map("expires_at")
+  decidedAt DateTime?               @map("decided_at")
+  createdAt DateTime                @default(now()) @map("created_at")
+  from      Admin                   @relation("TransferFrom", fields: [fromId], references: [id])
+  to        Admin                   @relation("TransferTo", fields: [toId], references: [id])
+
+  @@index([status, expiresAt])
+  @@map("ownership_transfers")
 }

@@ -4,7 +4,7 @@ import { Redis } from "@upstash/redis";
 import { getEnv } from "@/server/env";
 
 /**
- * Sign-in rate limits (guide Step 1.2): per IP and per email, so neither a
+ * Sign-in and step-up rate limits (guide Steps 1.2, 1.3): per IP and per email, so neither a
  * single address trying many accounts nor many addresses trying one account
  * get far. Upstash on preview and production (shared by every instance);
  * in memory locally and under Jest. Keys are prefixed
@@ -21,6 +21,8 @@ export const LIMITS = {
   "2fa:ip": { max: 10, windowSeconds: 10 * 60 },
   /** Invitation acceptances (setting a password) from one IP address. */
   "invitation:ip": { max: 10, windowSeconds: 60 * 60 },
+  /** Step-up codes (a fresh two-factor code before a high-impact action), per admin. */
+  "stepup:admin": { max: 5, windowSeconds: 10 * 60 },
 } as const;
 
 export type LimitName = keyof typeof LIMITS;

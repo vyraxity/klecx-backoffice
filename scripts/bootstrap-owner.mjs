@@ -4,8 +4,9 @@
 //
 //   node scripts/bootstrap-owner.mjs --email you@example.com
 //
-// Refuses when an Owner already exists or is invited (an accepted Owner
-// invitation, or a pending one that hasn't expired). The link is valid 48 hours
+// Refuses when an Owner already exists (someone holds the `owner` role) or is
+// invited (a pending Owner invitation that hasn't expired). Accepting the link
+// gives the `owner` role (admin_roles). The link is valid 48 hours
 // and is printed only here: it is never stored (only its SHA-256 is).
 //
 // Same rules as `createInvitation()` in server/services/invitations.ts (this
@@ -52,15 +53,19 @@ try {
   await client.query("BEGIN");
   // One bootstrap at a time.
   await client.query("SELECT pg_advisory_xact_lock(hashtext('backoffice:bootstrap-owner'))");
+  // The same lock as acceptInvitation() and ownership transfers.
+  await client.query("SELECT pg_advisory_xact_lock(hashtext('backoffice:owner'))");
   const owner = await client.query(
-    `SELECT 1 FROM admin_invitations
+    `SELECT 1 FROM admin_roles WHERE role_id = 'owner'
+     UNION ALL
+     SELECT 1 FROM admin_invitations
       WHERE 'owner' = ANY(role_keys) AND revoked_at IS NULL
-        AND (accepted_at IS NOT NULL OR expires_at > now())
+        AND accepted_at IS NULL AND expires_at > now()
       LIMIT 1`
   );
   if (owner.rowCount > 0) {
     await client.query("ROLLBACK");
-    fail("An Owner already exists or has a pending invitation. Ownership moves only by transfer (Step 1.3).");
+    fail("An Owner already exists or has a pending invitation. Ownership moves only by transfer (Admins page).");
   }
   const existing = await client.query("SELECT id, status FROM admins WHERE email = $1", [email]);
   let adminId = existing.rows[0]?.id;

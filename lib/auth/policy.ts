@@ -7,6 +7,9 @@ export const SESSION_IDLE_SECONDS = 30 * 60;
 /** How often an active session's idle deadline is pushed back. */
 export const SESSION_REFRESH_SECONDS = 5 * 60;
 
+/** High-impact actions need a two-factor code entered within the last 5 minutes ("step-up", guide A3). */
+export const STEP_UP_WINDOW_SECONDS = 5 * 60;
+
 /** Invitation links last 48 hours. */
 export const INVITATION_TTL_HOURS = 48;
 

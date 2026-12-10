@@ -52,6 +52,10 @@ It prints a link valid 48 hours. Open it, set your name and a password (at least
 DATABASE_URL="<the environment's database URL>" APP_URL="https://backoffice-dev.klecx.com" npm run bootstrap:owner -- --email you@example.com
 ```
 
+### Staff, roles and approvals
+
+After that, staff come only from invitations: **Admins → Invite an admin** (email + roles + a reason). Roles are sets of permissions (`lib/permissions/catalog.ts`, the contract with Klecx): seven built-in roles and custom ones made in **Roles**. High-impact actions (managing admins and roles, deciding approvals, transferring ownership) ask for a fresh authenticator code, remembered for 5 minutes. Every change is in **Audit log** (append-only, CSV export). **Approvals** holds four-eyes requests. The Owner role moves only by transfer (the Owner offers it from an Admin's page; the Admin accepts on the Admins page).
+
 ### Signing in
 
 Email and password, then the 6-digit code from the authenticator app (or a backup code, each one works once). Sessions end after **30 minutes without activity** and **8 hours** after sign-in, whatever happens. A disabled account is signed out at once.
@@ -97,7 +101,7 @@ Validated at start by `server/env.ts`: a missing or wrong value stops the app wi
 | `DATABASE_URL` | yes | `postgresql://…/klecx_backoffice` | The backoffice's own database (never Klecx's). One per environment |
 | `DIRECT_URL` | no | `postgresql://…` | A direct (non-pooled) connection for migrations, when `DATABASE_URL` is a pooler |
 | `BETTER_AUTH_SECRET` | yes | (32+ random characters) | Signs the session cookies. Different per environment |
-| `RESEND_API_KEY` | preview, production | `re_…` | Sends sign-in alerts (and invitations, Step 1.3). Locally, emails are printed instead |
+| `RESEND_API_KEY` | preview, production | `re_…` | Sends sign-in alerts, invitations, approval requests and ownership offers. Locally, emails are printed instead |
 | `EMAIL_FROM` | preview, production | `Klecx Backoffice <backoffice@klecx.com>` | Sender, on a domain verified in Resend |
 | `UPSTASH_REDIS_REST_URL` | preview, production | `https://….upstash.io` | Sign-in rate limits shared by every instance (keys prefixed `backoffice:<APP_ENV>:`; can share Klecx's Upstash database). In memory locally |
 | `UPSTASH_REDIS_REST_TOKEN` | preview, production | (token) | Its token |
