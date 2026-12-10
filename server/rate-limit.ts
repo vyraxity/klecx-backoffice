@@ -21,6 +21,8 @@ export const LIMITS = {
   "2fa:ip": { max: 10, windowSeconds: 10 * 60 },
   /** Invitation acceptances (setting a password) from one IP address. */
   "invitation:ip": { max: 10, windowSeconds: 60 * 60 },
+  /** Invitation emails resent or renewed for one invited account. */
+  "invitation:resend": { max: 5, windowSeconds: 60 * 60 },
   /** Step-up codes (a fresh two-factor code before a high-impact action), per admin. */
   "stepup:admin": { max: 5, windowSeconds: 10 * 60 },
 } as const;

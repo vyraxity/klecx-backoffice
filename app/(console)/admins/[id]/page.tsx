@@ -101,6 +101,21 @@ export default async function AdminPage({
           <dt className="text-muted-foreground">Added</dt>
           <dd>{formatUtc(target.createdAt)}</dd>
         </div>
+        {target.invitation.state !== "none" ? (
+          <div>
+            <dt className="text-muted-foreground">
+              {target.invitation.state === "expired"
+                ? "Invitation expired"
+                : "Invitation expires"}
+            </dt>
+            <dd>{formatUtc(target.invitation.expiresAt)}</dd>
+          </div>
+        ) : target.status === "INVITED" ? (
+          <div>
+            <dt className="text-muted-foreground">Invitation</dt>
+            <dd>Revoked</dd>
+          </div>
+        ) : null}
         {target.disabledAt ? (
           <div>
             <dt className="text-muted-foreground">Disabled</dt>
@@ -130,6 +145,7 @@ export default async function AdminPage({
           status: target.status,
           roleIds: target.roles.map((r) => r.id),
           isAdminRole: targetAccess.isAdminRole,
+          invitationState: target.invitation.state,
         }}
         roles={roles}
         canManage={canManage}

@@ -13,6 +13,7 @@ import {
   enableAdmin,
   endAdminSessions,
   inviteAdmin,
+  reissueInvitation,
   revokeInvitation,
   setAdminRoles,
 } from "@/server/services/admins";
@@ -72,7 +73,8 @@ describe("every console page and API route is in ROUTE_PERMISSIONS and checks it
     expect(Object.keys(ROUTE_PERMISSIONS)).toContain(url);
     const perm = ROUTE_PERMISSIONS[url];
     const src = fs.readFileSync(file, "utf8");
-    if (perm === undefined) throw new Error(`${url} isn't in ROUTE_PERMISSIONS`);
+    if (perm === undefined)
+      throw new Error(`${url} isn't in ROUTE_PERMISSIONS`);
     if (perm === null) {
       expect(src).toMatch(/requireAdmin\(\)|requirePermission\(null\)/);
     } else {
@@ -149,6 +151,16 @@ const WRITES: [
       }),
   ],
   ["revokeInvitation", "admins.manage", (a, t) => revokeInvitation(a, t, "r")],
+  [
+    "reissueInvitation (resend)",
+    "admins.manage",
+    (a, t) => reissueInvitation(a, t, "resend", "r"),
+  ],
+  [
+    "reissueInvitation (renew)",
+    "admins.manage",
+    (a, t) => reissueInvitation(a, t, "renew", "r"),
+  ],
   ["disableAdmin", "admins.manage", (a, t) => disableAdmin(a, t, "r")],
   ["enableAdmin", "admins.manage", (a, t) => enableAdmin(a, t, "r")],
   ["endAdminSessions", "admins.manage", (a, t) => endAdminSessions(a, t, "r")],

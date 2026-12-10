@@ -54,7 +54,7 @@ DATABASE_URL="<the environment's database URL>" APP_URL="https://backoffice-dev.
 
 ### Staff, roles and approvals
 
-After that, staff come only from invitations: **Admins → Invite an admin** (email + roles + a reason). Roles are sets of permissions (`lib/permissions/catalog.ts`, the contract with Klecx): seven built-in roles and custom ones made in **Roles**. High-impact actions (managing admins and roles, deciding approvals, transferring ownership) ask for a fresh authenticator code, remembered for 5 minutes. Every change is in **Audit log** (append-only, CSV export). **Approvals** holds four-eyes requests. The Owner role moves only by transfer (the Owner offers it from an Admin's page; the Admin accepts on the Admins page).
+After that, staff come only from invitations: **Admins → Invite an admin** (email + roles + a reason). On an invited person's page, **Resend the invitation email** sends a new link with the same expiry (the old one stops working) while the invitation is valid; once it has expired unaccepted, **Renew the invitation** sends a new link valid 48 hours. Roles are sets of permissions (`lib/permissions/catalog.ts`, the contract with Klecx): seven built-in roles and custom ones made in **Roles**. High-impact actions (managing admins and roles, deciding approvals, transferring ownership) ask for a fresh authenticator code, remembered for 5 minutes. Every change is in **Audit log** (append-only, CSV export). **Approvals** holds four-eyes requests. The Owner role moves only by transfer (the Owner offers it from an Admin's page; the Admin accepts on the Admins page).
 
 ### Signing in
 

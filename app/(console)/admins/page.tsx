@@ -91,13 +91,17 @@ export default async function AdminsPage() {
                   <StatusPill tone={STATUS_TONE[a.status]}>
                     {a.status.toLowerCase()}
                   </StatusPill>
-                  {a.status === "INVITED" && a.invitationExpiresAt ? (
+                  {a.invitation.state === "pending" ? (
                     <div className="text-muted-foreground text-xs">
-                      until {formatUtc(a.invitationExpiresAt)}
+                      until {formatUtc(a.invitation.expiresAt)}
+                    </div>
+                  ) : a.invitation.state === "expired" ? (
+                    <div className="text-warning text-xs">
+                      invitation expired
                     </div>
                   ) : a.status === "INVITED" ? (
                     <div className="text-muted-foreground text-xs">
-                      invitation expired
+                      invitation revoked
                     </div>
                   ) : null}
                 </td>

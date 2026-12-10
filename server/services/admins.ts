@@ -15,8 +15,14 @@ import {
 import { assignableRoles, canGrant } from "@/server/services/roles";
 import {
   createInvitation,
+  hashInvitationToken,
+  invitationLink,
   InvitationRefused,
+  newInvitationToken,
 } from "@/server/services/invitations";
+import { consume } from "@/server/rate-limit";
+import { isAllowedAdminEmail } from "@/lib/auth/email-domains";
+import { INVITATION_TTL_HOURS } from "@/lib/auth/policy";
 import {
   includesAll,
   OWNER_ROLE_KEY,
@@ -48,7 +54,12 @@ export type AdminListItem = {
   createdAt: Date;
   disabledAt: Date | null;
   roles: { id: string; key: string; name: string }[];
-  invitationExpiresAt: Date | null;
+  /**
+   * The state of an INVITED account's latest invitation: `pending` (link
+   * still works), `expired` (not accepted in time: can be renewed) or `none`
+   * (revoked, or the account isn't INVITED).
+   */
+  invitation: { state: "pending" | "expired" | "none"; expiresAt: Date | null };
   activeSessions: number;
 };
 
@@ -69,7 +80,7 @@ export async function listAdmins(): Promise<AdminListItem[]> {
         select: { role: { select: { id: true, key: true, name: true } } },
       },
       invitationAccepted: {
-        where: { acceptedAt: null, revokedAt: null, expiresAt: { gt: now } },
+        where: { acceptedAt: null, revokedAt: null },
         select: { expiresAt: true, roleKeys: true },
         orderBy: { createdAt: "desc" },
         take: 1,
@@ -83,7 +94,8 @@ export async function listAdmins(): Promise<AdminListItem[]> {
     ).map((r) => [r.key, r])
   );
   return rows.map((a) => {
-    const pending = a.invitationAccepted[0];
+    const open = a.status === "INVITED" ? a.invitationAccepted[0] : undefined;
+    const pending = open && open.expiresAt > now ? open : undefined;
     const roles =
       a.status === "INVITED"
         ? (pending?.roleKeys ?? [])
@@ -100,7 +112,10 @@ export async function listAdmins(): Promise<AdminListItem[]> {
       createdAt: a.createdAt,
       disabledAt: a.disabledAt,
       roles,
-      invitationExpiresAt: pending?.expiresAt ?? null,
+      invitation: {
+        state: !open ? "none" : pending ? "pending" : "expired",
+        expiresAt: open?.expiresAt ?? null,
+      },
       activeSessions: a._count.sessions,
     };
   });
@@ -347,6 +362,150 @@ export async function revokeInvitation(
       tx
     );
   });
+}
+
+/**
+ * Sends a not-yet-accepted invitation again.
+ *
+ * - `resend`: the invitation is still valid (someone didn't get the email).
+ *   A new link is issued with the **same** expiry; the old link stops working
+ *   (only the token's hash is stored, so the old link can't be sent again).
+ * - `renew`: the invitation **expired** without being accepted. A new link is
+ *   issued, valid for another 48 hours.
+ *
+ * Revoked and accepted invitations can't be resent or renewed (invite again).
+ * The roles stay those of the original invitation; the sender must be able
+ * to give them. The Owner's invitation is handled by `bootstrap:owner`.
+ */
+export async function reissueInvitation(
+  actor: Actor,
+  adminId: string,
+  mode: "resend" | "renew",
+  reasonInput: string
+): Promise<{
+  expiresAt: Date;
+  emailSent: boolean;
+  link: string | null;
+}> {
+  const action =
+    mode === "resend" ? "admin.invitation_resent" : "admin.invitation_renewed";
+  await authorize(actor, "admins.manage", {
+    action,
+    stepUp: true,
+    targetType: "admin",
+    targetId: adminId,
+  });
+  const reason = cleanReason(reasonInput);
+  const admin = await db.admin.findUnique({
+    where: { id: adminId },
+    select: { status: true, email: true },
+  });
+  if (!admin)
+    throw new Refused("not_found", "This staff account doesn't exist.");
+  if (admin.status !== "INVITED")
+    throw new Refused("conflict", "This invitation was already accepted.");
+  const inv = await db.adminInvitation.findFirst({
+    where: { adminId, acceptedAt: null, revokedAt: null },
+    orderBy: { createdAt: "desc" },
+    select: { id: true, roleKeys: true, expiresAt: true },
+  });
+  if (!inv)
+    throw new Refused(
+      "conflict",
+      "This invitation was revoked. Invite them again instead."
+    );
+  const now = new Date();
+  const expired = inv.expiresAt <= now;
+  if (mode === "resend" && expired)
+    throw new Refused(
+      "conflict",
+      "This invitation has expired. Renew it instead."
+    );
+  if (mode === "renew" && !expired)
+    throw new Refused(
+      "conflict",
+      "This invitation hasn't expired yet. Resend it instead."
+    );
+  if (inv.roleKeys.includes(OWNER_ROLE_KEY)) {
+    await auditRefusal(actor, action, "admins.manage", "owner_protected", {
+      targetType: "admin",
+      targetId: adminId,
+    });
+    throw new Refused(
+      "owner_protected",
+      "The Owner's invitation is sent with the bootstrap script, not from here."
+    );
+  }
+  const roles = await db.role.findMany({
+    where: { key: { in: inv.roleKeys } },
+  });
+  if (
+    roles.length !== inv.roleKeys.length ||
+    !roles.every((r) => canGrant(actor.access, r))
+  ) {
+    await auditRefusal(actor, action, "admins.manage", "cannot_grant", {
+      targetType: "admin",
+      targetId: adminId,
+    });
+    throw new Refused(
+      "cannot_grant",
+      "This invitation gives roles with permissions you don't have."
+    );
+  }
+  if (!isAllowedAdminEmail(admin.email, getEnv().ALLOWED_ADMIN_EMAIL_DOMAINS))
+    throw new Refused(
+      "invalid",
+      "This email address isn't on an allowed domain any more. Revoke the invitation."
+    );
+  const limited = await consume("invitation:resend", adminId);
+  if (!limited.ok)
+    throw new Refused(
+      "conflict",
+      "This invitation was sent several times in the last hour. Try again later."
+    );
+
+  const token = newInvitationToken();
+  const expiresAt =
+    mode === "renew"
+      ? new Date(now.getTime() + INVITATION_TTL_HOURS * 60 * 60 * 1000)
+      : inv.expiresAt;
+  await db.$transaction(async (tx) => {
+    // Only if nothing changed since it was read (accepted, revoked, expired).
+    const updated = await tx.adminInvitation.updateMany({
+      where: {
+        id: inv.id,
+        acceptedAt: null,
+        revokedAt: null,
+        expiresAt: expired ? { lte: now } : { gt: now },
+      },
+      data: { tokenHash: hashInvitationToken(token), expiresAt },
+    });
+    if (updated.count !== 1)
+      throw new Refused(
+        "conflict",
+        "This invitation changed meanwhile. Reload the page."
+      );
+    await audit(
+      auditOk(actor, action, adminId, reason, { invitationId: inv.id }),
+      tx
+    );
+  });
+
+  const sender = await db.admin.findUnique({
+    where: { id: actor.id },
+    select: { name: true },
+  });
+  const link = invitationLink(token);
+  const emailSent = await sendEmail({
+    to: admin.email,
+    ...invitationEmail(
+      link,
+      sender?.name || "An admin",
+      roles.map((r) => r.name),
+      expiresAt
+    ),
+  });
+  return { expiresAt, emailSent, link: emailSent ? null : link };
 }
 
 // ── Disable, enable, sessions ───────────────────────────────────────────────

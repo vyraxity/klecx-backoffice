@@ -6,6 +6,7 @@ import {
   enableAdmin,
   endAdminSessions,
   inviteAdmin,
+  reissueInvitation,
   revokeInvitation,
   setAdminRoles,
 } from "@/server/services/admins";
@@ -30,6 +31,18 @@ export async function inviteAdminAction(input: {
 
 export async function revokeInvitationAction(adminId: string, reason: string) {
   return runAdminAction((actor) => revokeInvitation(actor, adminId, reason));
+}
+
+export async function resendInvitationAction(adminId: string, reason: string) {
+  return runAdminAction((actor) =>
+    reissueInvitation(actor, adminId, "resend", reason)
+  );
+}
+
+export async function renewInvitationAction(adminId: string, reason: string) {
+  return runAdminAction((actor) =>
+    reissueInvitation(actor, adminId, "renew", reason)
+  );
 }
 
 export async function disableAdminAction(adminId: string, reason: string) {
