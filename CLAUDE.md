@@ -13,8 +13,8 @@ Context for Claude Code sessions in this repository. Read this first, then the g
 ## Progress (update in every PR)
 
 - **Guide written:** 2026-11-30 (version 1.1: owner's answers to Part D, Admin role, four eyes, per-step repositories).
-- **Done:** Step 1.1 (repository scaffold, 2026-11-30, PR #2); Step 1.2 (backoffice database and admin sign-in, 2026-11-30, branch `step/1-2-admin-auth`).
-- **Next:** Step **1.3** (roles, permissions and admin management). Step **3.1** (Klecx-only: provider price book and per-call cost records) can be done at any time and should go in **before Klecx's production launch**: AI calls made before it can only be estimated from `generations`, whose rows are deleted with their workspace.
+- **Done:** Step 1.1 (repository scaffold, 2026-11-30, PR #2); Step 1.2 (backoffice database and admin sign-in, 2026-11-30, branch `step/1-2-admin-auth`); Step 3.1 (provider price book and per-call cost records in Klecx, 2026-12-10, `vyraxity/klecx#35`, branch `step/bo-3-1-cost-records`).
+- **Next:** Step **1.3** (roles, permissions and admin management).
 - **Minimum first release:** 1.1–1.4, 2.1–2.2, 3.1–3.3, 4.1–4.2, 5.1–5.3, 6.1, 7.1.
 
 When a step is done, move it to "Done" with its date and PR link(s), set "Next", and add any decision it made under "Key decisions".
@@ -126,5 +126,10 @@ Each environment has its own backoffice database and its own signing key pair. O
   - **Invitations** store `roleKeys` (e.g. `["owner"]`), not role ids: the roles table comes with Step 1.3, which assigns them on acceptance. "An Owner exists" = an accepted, or pending and unexpired, invitation with `owner` (Step 1.3 switches it to `admin_roles`). The admin row is created as `INVITED` at invitation time; acceptance sets the name and password and makes it `ACTIVE`; there is no sign-in without a password. `scripts/bootstrap-owner.mjs` repeats `createInvitation()`'s rules in plain SQL (it runs without the app's TypeScript); the tests run it.
   - **Sign-in alert email** only for full sign-ins (after the code), not for the password-only session that can reach nothing but the setup page.
   - **Deployed environments** require `RESEND_API_KEY`, `EMAIL_FROM`, `UPSTASH_REDIS_REST_*` (`server/env.ts`); locally emails are printed and rate limits are in memory. Only the `dev` preview build and production builds migrate (`scripts/migrate-on-build.mjs`, by branch name: no `MIGRATE_ON_PREVIEW` variable). `package.json` `overrides` pins `effect` under `@prisma/config` to `^3.22.5`, as in Klecx (same advisory): remove it with Klecx's.
+- **2026-12-10 — Provider price book and per-call cost records (Step 3.1, Klecx `vyraxity/klecx#35`):**
+  - Every finished `Generation` (`COMPLETED`, `FAILED`, `CANCELLED`) gets an `ai_cost_records` row (including zero-usage failures, with 0 cost/credits), so `record-ai-costs` never re-scans failed calls and Step 3.2's `cost_daily.failed_calls` counts all failures accurately.
+  - Non-`COMPLETED` `SPEECH` calls record `0` audio seconds / `0` chars / `$0` provider cost because Klecx stores the pre-call estimate in `Generation.usage` while `RUNNING` and leaves it on failure.
+  - Realized value applies `payerUsdPerCredit` only to credits drawn from the plan allowance (`plan_delta`); admin-granted top-up credits (`topup_delta`) are valued at `$0` (A5).
+  - First-turn workspace titles (`generateWorkspaceTitle`) record a `TITLE` `Generation` (`workspaceId: null`, 0 credits) and its `ai_cost_records` row; `QUESTION_BATCH`, `DOCUMENT_REVIEW` and `IMAGE` now also persist `usage` on `Generation` at completion so daily cost sums match `/api/v1/admin/metrics`.
 
 (Guide Part D lists the owner's answers of 2026-11-30; no decision is open.)
