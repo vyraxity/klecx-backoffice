@@ -29,7 +29,7 @@ jobs:
       DATABASE_URL: postgresql://postgres:postgres@localhost:5432/backoffice_ci
       BETTER_AUTH_SECRET: ci-dummy-auth-secret-at-least-32-chars!
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
@@ -48,7 +48,7 @@ jobs:
   secrets:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: gitleaks/gitleaks-action@v3
@@ -82,7 +82,7 @@ jobs:
       BACKOFFICE_KEY_ID: ${{ secrets.PREVIEW_BACKOFFICE_KEY_ID }}
       KLECX_PROTECTION_BYPASS: ${{ secrets.PREVIEW_KLECX_PROTECTION_BYPASS }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v6
         with:
           node-version-file: .nvmrc
