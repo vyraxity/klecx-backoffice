@@ -219,6 +219,7 @@ describe("navigation", () => {
   it("shows the admin screens only with admins.read", () => {
     expect(labels(A3_ROLES.owner!.permissions)).toEqual([
       "Overview",
+      "People",
       "Approvals",
       "Admins",
       "Roles",
@@ -229,6 +230,7 @@ describe("navigation", () => {
     expect(labels(A3_ROLES.operations!.permissions)).not.toContain("Connection");
     expect(labels(A3_ROLES.support!.permissions)).toEqual([
       "Overview",
+      "People",
       "Approvals",
     ]);
     expect(labels([])).toEqual(["Overview", "Approvals"]);

@@ -28,6 +28,12 @@ export const ROUTE_PERMISSIONS: Record<
   // Every signed-in admin sees their own requests; deciding needs approvals.decide (checked by the service).
   "/approvals": null,
   "/admin/connection": "settings.manage",
+  // Step 4.1: people. The person layout needs users.read or costs.accounts;
+  // each tab checks its own permission.
+  "/people": "users.read",
+  "/people/[userId]": "users.read",
+  "/people/[userId]/costs": "costs.accounts",
+  "/people/[userId]/audit": "users.read",
   // API routes (app/api/…/route.ts).
   "/api/audit/export": "admins.read",
 };
