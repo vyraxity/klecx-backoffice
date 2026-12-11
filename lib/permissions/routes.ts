@@ -28,6 +28,18 @@ export const ROUTE_PERMISSIONS: Record<
   // Every signed-in admin sees their own requests; deciding needs approvals.decide (checked by the service).
   "/approvals": null,
   "/admin/connection": "settings.manage",
+  // Step 4.1: people. The person layout needs users.read or costs.accounts;
+  // each tab checks its own permission.
+  "/people": "users.read",
+  "/people/[userId]": "users.read",
+  "/people/[userId]/costs": "costs.accounts",
+  "/people/[userId]/audit": "users.read",
+  // Costs (Step 3.4).
+  "/costs/pnl": "costs.read",
+  "/costs/vendors": "costs.manage",
+  "/costs/vendors/[key]": "costs.manage",
+  "/costs/settings": "costs.manage",
+  // Costs (Step 3.3).
   "/costs": "costs.read",
   "/costs/explorer": "costs.read",
   "/costs/plans": "costs.read",
@@ -36,3 +48,11 @@ export const ROUTE_PERMISSIONS: Record<
   "/api/audit/export": "admins.read",
   "/api/costs/export": "costs.read",
 };
+
+/**
+ * Scheduled-job routes (`app/api/cron/…/route.ts`, Step 3.4). They have no
+ * admin session: Vercel Cron calls them with `Authorization: Bearer
+ * <CRON_SECRET>`, checked by `isCronAuthorized()` (`server/cron.ts`), and they
+ * answer counts and codes only. The route-permission test checks each one.
+ */
+export const CRON_ROUTES: readonly string[] = ["/api/cron/cloudinary-usage"];

@@ -25,6 +25,29 @@ export type KlecxRoute = {
 
 export const KLECX_ROUTES: readonly KlecxRoute[] = [
   { method: "GET", path: "/api/v1/admin/meta", permission: null },
+  // Step 4.1 — find a person and the account page. `users/search` comes before
+  // `users/:id`: `findKlecxRoute()` takes the first pattern that fits.
+  {
+    method: "GET",
+    path: "/api/v1/admin/users/search",
+    permission: "users.read",
+  },
+  { method: "GET", path: "/api/v1/admin/users/:id", permission: "users.read" },
+  {
+    method: "GET",
+    path: "/api/v1/admin/users/:id/audit",
+    permission: "users.read",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/users/:id/sign-in-ips",
+    permission: "users.ip.request",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/users/:id/costs",
+    permission: "costs.accounts",
+  },
   {
     method: "POST",
     path: "/api/v1/admin/users/:id/suspend",
@@ -82,6 +105,7 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     path: "/api/v1/admin/monitoring/test-error",
     permission: "alerts.manage",
   },
+  // Costs: Step 3.4 (Monthly P&L, Vendors & invoices) and Step 3.3 (dashboards).
   {
     method: "GET",
     path: "/api/v1/admin/costs/summary",
@@ -105,11 +129,6 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
   {
     method: "GET",
     path: "/api/v1/admin/costs/top-accounts",
-    permission: "costs.accounts",
-  },
-  {
-    method: "GET",
-    path: "/api/v1/admin/users/:id/costs",
     permission: "costs.accounts",
   },
   {

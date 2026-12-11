@@ -319,12 +319,8 @@ describe("micro-USD formatting, UTC ranges, sorting, and CSV safety", () => {
     expect(formatMicroUsd(BigInt(5_550), { precision: "auto" })).toBe(
       "$0.00555"
     );
-    expect(
-      formatMicroUsd(BigInt(-1_420_000), { signed: true })
-    ).toBe("-$1.42");
-    expect(
-      formatMicroUsd(BigInt(12_345_678_900_000))
-    ).toBe("$12,345,678.90");
+    expect(formatMicroUsd(BigInt(-1_420_000), { signed: true })).toBe("-$1.42");
+    expect(formatMicroUsd(BigInt(12_345_678_900_000))).toBe("$12,345,678.90");
   });
 
   it("resolves UTC range presets and rejects invalid or >366d custom ranges", () => {
@@ -385,5 +381,31 @@ describe("micro-USD formatting, UTC ranges, sorting, and CSV safety", () => {
     expect(csvCell("+1+1")).toBe(`"'+1+1"`);
     expect(csvCell('a"b')).toBe(`"a""b"`);
     expect(buildCsv(["col"], [["=cmd"]])).toBe(`"col"\n"'=cmd"\n`);
+  });
+});
+
+describe("estimateModelCostMicroUsd matches Klecx's generationCostUsd", () => {
+  it("prices Standard's audio input tokens at Standard's input price", () => {
+    const row = {
+      key: "text-standard",
+      inputTokens: 1_000_000,
+      audioInputTokens: 400_000,
+      outputTokens: 100_000,
+      thoughtTokens: 100_000,
+      searchQueries: 10,
+      audioSeconds: 0,
+      images: 0,
+      providerCostMicroUsd: 0,
+    };
+    // 600k text × $0.75 + 400k audio × $0.75 (no audio price of its own)
+    // + 200k output/thought × $3.75 + 10 queries × $0.014
+    // = $0.45 + $0.30 + $0.75 + $0.14 = $1.64
+    expect(estimateModelCostMicroUsd(row, CURRENT_PROVIDER_PRICES)).toBe(
+      1_640_000
+    );
+    // From 2027-01-01: $1.50 in, $7.50 out → $0.90 + $0.60 + $1.50 + $0.14
+    expect(estimateModelCostMicroUsd(row, JAN_2027_PROVIDER_PRICES)).toBe(
+      3_140_000
+    );
   });
 });

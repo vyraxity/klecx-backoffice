@@ -57,9 +57,10 @@ export function KpiCard({
         className
       )}
     >
-      <div className="flex items-start justify-between gap-2">
+      {/* Wraps: in a narrow card the badge drops under the label instead of squeezing it. */}
+      <div className="flex flex-wrap items-start justify-between gap-x-2 gap-y-1">
         <div className="flex min-w-0 items-center gap-1.5">
-          <span className="text-muted-foreground text-xs font-medium">
+          <span className="text-muted-foreground text-xs font-medium whitespace-nowrap">
             {label}
           </span>
           <FormulaTooltip label={label} formula={formula} />
@@ -74,7 +75,12 @@ export function KpiCard({
       {showDelta || subtext ? (
         <div className="space-y-1 text-xs">
           {showDelta ? (
-            <div className={cn("inline-flex items-center gap-1 font-medium tabular-nums", deltaTone)}>
+            <div
+              className={cn(
+                "inline-flex flex-wrap items-center gap-1 font-medium tabular-nums",
+                deltaTone
+              )}
+            >
               {isPositive ? (
                 <ArrowUpRight aria-hidden="true" className="h-3.5 w-3.5" />
               ) : isNegative ? (

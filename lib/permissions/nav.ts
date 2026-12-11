@@ -32,7 +32,9 @@ export type NavIconName =
   | "shield"
   | "key-round"
   | "scroll-text"
-  | "plug";
+  | "plug"
+  | "receipt"
+  | "sliders";
 
 export type NavItem = {
   href: string;
@@ -63,6 +65,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: "layout-dashboard",
   },
   {
+    href: "/people",
+    label: "People",
+    group: "People",
+    anyOf: ["users.read"],
+    icon: "users",
+  },
+  // Costs: Steps 3.3 (Summary, Explorer, Plans, Top accounts) and 3.4.
+  {
     href: "/costs",
     label: "Summary",
     group: "Costs",
@@ -90,6 +100,27 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "Costs",
     anyOf: ["costs.accounts"],
     icon: "trophy",
+  },
+  {
+    href: "/costs/pnl",
+    label: "Monthly P&L",
+    group: "Costs",
+    anyOf: ["costs.read"],
+    icon: "dollar-sign",
+  },
+  {
+    href: "/costs/vendors",
+    label: "Vendors & invoices",
+    group: "Costs",
+    anyOf: ["costs.manage"],
+    icon: "receipt",
+  },
+  {
+    href: "/costs/settings",
+    label: "Cost settings",
+    group: "Costs",
+    anyOf: ["costs.manage"],
+    icon: "sliders",
   },
   {
     href: "/approvals",

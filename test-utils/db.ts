@@ -14,7 +14,7 @@ export async function resetDb() {
     );
   }
   // TRUNCATE skips the audit log's append-only trigger (it guards row updates and deletes).
-  await db.$executeRaw`TRUNCATE admin_audit_log, approval_requests, ownership_transfers, admin_roles, admin_invitations, two_factors, verifications, accounts, sessions, admins CASCADE`;
+  await db.$executeRaw`TRUNCATE admin_audit_log, cost_entries, cost_settings, vendor_budgets, cloudinary_usage_daily, approval_requests, user_notes, ownership_transfers, admin_roles, admin_invitations, two_factors, verifications, accounts, sessions, admins CASCADE`;
   await db.$executeRaw`DELETE FROM roles WHERE built_in = false`;
   await syncBuiltInRoles();
 }

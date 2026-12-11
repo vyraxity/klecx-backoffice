@@ -169,7 +169,8 @@ export function estimateModelCostMicroUsd(
   const outputTokens =
     clampNonNegative(row.outputTokens) + clampNonNegative(row.thoughtTokens);
   const searchQueries = clampNonNegative(row.searchQueries);
-  const searchCostUsd = searchQueries * clampNonNegative(prices.perSearchQueryUsd);
+  const searchCostUsd =
+    searchQueries * clampNonNegative(prices.perSearchQueryUsd);
 
   if (row.key === "image-standard") {
     const usd =
@@ -187,9 +188,11 @@ export function estimateModelCostMicroUsd(
   }
 
   if (row.key === "text-standard") {
+    // Standard has no audio price of its own: Klecx (`generationCostUsd`)
+    // prices its audio input tokens at the text input price.
     const usd =
       (textInputTokens * clampNonNegative(prices.standardInPerM) +
-        audioTokens * clampNonNegative(prices.economyAudioInPerM) +
+        audioTokens * clampNonNegative(prices.standardInPerM) +
         outputTokens * clampNonNegative(prices.standardOutPerM)) /
         1_000_000 +
       searchCostUsd;
@@ -307,7 +310,9 @@ export function computeWhatIfProjection(
     const projectedPriceMicro = isFree
       ? 0
       : override
-        ? Math.round(clampNonNegative(override.monthlyPriceUsd) * MICRO_USD_PER_USD)
+        ? Math.round(
+            clampNonNegative(override.monthlyPriceUsd) * MICRO_USD_PER_USD
+          )
         : baselinePriceMicro;
 
     const baselineCredits = r.planCreditsPerMonth;
@@ -340,7 +345,11 @@ export function computeWhatIfProjection(
 
     let projectedMonthlyRealized = 0;
     if (!isFree && projectedCredits > 0) {
-      if (baselineMonthlyRealized > 0 && baselinePriceMicro > 0 && baselineCredits > 0) {
+      if (
+        baselineMonthlyRealized > 0 &&
+        baselinePriceMicro > 0 &&
+        baselineCredits > 0
+      ) {
         // Scale observed realized value by (new $/credit ÷ old $/credit),
         // preserving A5 §2 (admin-granted top-up credits remain $0).
         const oldExactVpc = baselinePriceMicro / baselineCredits;
@@ -393,8 +402,14 @@ export function computeWhatIfProjection(
       projectedMonthlyProviderCostMicroUsd: projectedMonthlyCost,
       baselineMonthlySubMarginMicroUsd: baselineSubMargin,
       projectedMonthlySubMarginMicroUsd: projectedSubMargin,
-      baselineSubMarginPct: safeMarginPct(baselineSubMargin, baselineMonthlyRev),
-      projectedSubMarginPct: safeMarginPct(projectedSubMargin, projectedMonthlyRev),
+      baselineSubMarginPct: safeMarginPct(
+        baselineSubMargin,
+        baselineMonthlyRev
+      ),
+      projectedSubMarginPct: safeMarginPct(
+        projectedSubMargin,
+        projectedMonthlyRev
+      ),
       baselineMonthlyCallMarginMicroUsd: baselineCallMargin,
       projectedMonthlyCallMarginMicroUsd: projectedCallMargin,
       baselineCallMarginPct: safeMarginPct(

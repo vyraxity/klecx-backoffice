@@ -33,6 +33,7 @@ describe("<ConsoleShell>", () => {
             roles: [role.name],
           }}
           nav={nav}
+          canSearchPeople={role.permissions.includes("users.read")}
           signOutAction={async () => {}}
         >
           <div>Body content</div>
@@ -42,16 +43,21 @@ describe("<ConsoleShell>", () => {
       // Environment badge always shown.
       expect(screen.getByText("PREVIEW")).toBeInTheDocument();
 
-      // Disabled global search placeholder until Step 4.1.
-      const search = screen.getByRole("searchbox");
-      expect(search).toBeDisabled();
+      // Person search (Step 4.1) only with users.read: a GET form to /people.
+      if (role.permissions.includes("users.read")) {
+        const search = screen.getByRole("searchbox");
+        expect(search).toBeEnabled();
+        expect(search).toHaveAttribute("name", "q");
+        expect(search.closest("form")).toHaveAttribute("action", "/people");
+      } else {
+        expect(screen.queryByRole("searchbox")).toBeNull();
+      }
 
       // Sidebar shows only permitted items and hides empty sections.
       const sidebar = screen.getByLabelText("Sidebar");
-      expect(within(sidebar).getByRole("link", { name: "Overview" })).toHaveAttribute(
-        "aria-current",
-        "page"
-      );
+      expect(
+        within(sidebar).getByRole("link", { name: "Overview" })
+      ).toHaveAttribute("aria-current", "page");
       expect(
         within(sidebar).getByRole("link", { name: "Approvals" })
       ).toBeInTheDocument();
@@ -67,8 +73,12 @@ describe("<ConsoleShell>", () => {
           within(sidebar).getByRole("link", { name: "Audit log" })
         ).toBeInTheDocument();
       } else {
-        expect(within(sidebar).queryByRole("link", { name: "Admins" })).toBeNull();
-        expect(within(sidebar).queryByRole("link", { name: "Roles" })).toBeNull();
+        expect(
+          within(sidebar).queryByRole("link", { name: "Admins" })
+        ).toBeNull();
+        expect(
+          within(sidebar).queryByRole("link", { name: "Roles" })
+        ).toBeNull();
         expect(
           within(sidebar).queryByRole("link", { name: "Audit log" })
         ).toBeNull();
@@ -99,19 +109,29 @@ describe("<ConsoleShell>", () => {
           within(sidebar).queryByRole("link", { name: "Top accounts" })
         ).toBeNull();
       }
-      if (!perms.has("costs.read") && !perms.has("costs.accounts")) {
-        expect(within(sidebar).queryByText("Costs")).toBeNull();
+      // People needs users.read (Step 4.1); sections without screens yet are hidden.
+      if (role.permissions.includes("users.read")) {
+        expect(
+          within(sidebar).getByRole("link", { name: "People" })
+        ).toBeInTheDocument();
+      } else {
+        expect(within(sidebar).queryByRole("link", { name: "People" })).toBeNull();
       }
-
-      // Sections without screens yet are hidden.
       for (const emptyGroup of [
-        "People",
         "Support",
         "Billing",
         "Operations",
       ]) {
         expect(within(sidebar).queryByText(emptyGroup)).toBeNull();
       }
+      // Costs (Steps 3.3, 3.4) shows with costs.read, costs.accounts or costs.manage.
+      const hasCosts = role.permissions.some(
+        (p) =>
+          p === "costs.read" || p === "costs.accounts" || p === "costs.manage"
+      );
+      if (hasCosts)
+        expect(within(sidebar).getByText("Costs")).toBeInTheDocument();
+      else expect(within(sidebar).queryByText("Costs")).toBeNull();
     }
   );
 
@@ -132,10 +152,9 @@ describe("<ConsoleShell>", () => {
 
     // Active sub-route highlights parent nav link.
     const sidebar = screen.getByLabelText("Sidebar");
-    expect(within(sidebar).getByRole("link", { name: "Admins" })).toHaveAttribute(
-      "aria-current",
-      "page"
-    );
+    expect(
+      within(sidebar).getByRole("link", { name: "Admins" })
+    ).toHaveAttribute("aria-current", "page");
 
     // Open mobile drawer and close with Escape.
     fireEvent.click(
@@ -153,10 +172,9 @@ describe("<ConsoleShell>", () => {
     const menuTrigger = screen.getByRole("button", { name: /Ada/ });
     fireEvent.click(menuTrigger);
     const menu = screen.getByRole("menu", { name: "Account menu" });
-    expect(within(menu).getByRole("menuitem", { name: "Profile" })).toHaveAttribute(
-      "href",
-      "/account#profile"
-    );
+    expect(
+      within(menu).getByRole("menuitem", { name: "Profile" })
+    ).toHaveAttribute("href", "/account#profile");
     expect(
       within(menu).getByRole("menuitem", { name: "Two-factor" })
     ).toHaveAttribute("href", "/account#two-factor");
@@ -179,9 +197,10 @@ describe("<ThemeSwitcher>", () => {
     fireEvent.click(screen.getByRole("button", { name: "Dark theme" }));
     expect(document.documentElement.dataset.theme).toBe("dark");
     expect(document.cookie).toContain(`${THEME_COOKIE_NAME}=dark`);
-    expect(
-      screen.getByRole("button", { name: "Dark theme" })
-    ).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByRole("button", { name: "Dark theme" })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "Light theme" }));
     expect(document.documentElement.dataset.theme).toBe("light");

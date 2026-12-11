@@ -1,4 +1,7 @@
-import type { KlecxCostBreakdownBy, KlecxCostMetrics } from "@/lib/schemas/klecx/costs";
+import type {
+  KlecxCostBreakdownBy,
+  KlecxCostMetrics,
+} from "@/lib/schemas/klecx/costs";
 
 /**
  * Human-readable labels, metric definitions, and A5 formula tooltips shared
@@ -54,7 +57,10 @@ export function labelForPlanInterval(
   return `${base} (${interval})`;
 }
 
-export function labelForGroupKey(by: KlecxCostBreakdownBy, key: string): string {
+export function labelForGroupKey(
+  by: KlecxCostBreakdownBy,
+  key: string
+): string {
   if (by === "kind") return labelForKind(key);
   if (by === "model") return labelForModel(key);
   return labelForPlan(key);
@@ -73,7 +79,9 @@ export const COST_FORMULAS = {
   listMargin:
     "Estimated list margin (A5 §3): list value − estimated provider cost. Shows whether the credit price list covers provider prices.",
   netRevenueBeforeFees:
-    "Net revenue before fees (A5 §4): ex-tax gross subscription payments (subscription.paid minus sales tax/VAT) − ex-tax refunds. Creem payment fees (3.9% + $0.40) and full P&L arrive in Step 3.4.",
+    "Net revenue before fees (A5 §4): ex-tax gross subscription payments (subscription.paid minus sales tax/VAT) − ex-tax refunds.",
+  netRevenue:
+    "Net revenue (A5 §4): ex-tax gross subscription payments − ex-tax refunds − Creem's payment fees. Creem doesn't report its fee, so it is estimated with the rate in Costs → Cost settings (percent of what buyers paid, tax included, + a fixed amount per payment; default 3.9 % + $0.40), as in the Monthly P&L.",
   breakage:
     "Unused credits / breakage (A5 §4): net revenue before fees − realized value consumed in the period. Shows paid revenue not yet used as credits.",
   searchFreeTier:
@@ -92,8 +100,7 @@ export const COST_FORMULAS = {
     "Estimated margin per account: net revenue per paying account (before payment fees) − mean estimated provider cost per active account.",
   accountsOverPayment:
     "Accounts whose estimated provider cost in the selected range exceeded their prorated plan payment (plan monthly price × days ÷ 30).",
-  avgCostPerCall:
-    "Estimated provider cost ÷ total calls in the group.",
+  avgCostPerCall: "Estimated provider cost ÷ total calls in the group.",
   costPer1kOutputTokens:
     "Estimated provider cost × 1,000 ÷ output tokens in the group.",
 } as const;
@@ -125,83 +132,84 @@ export function totalTokensOf(m: KlecxCostMetrics): number {
   return m.inputTokens + m.outputTokens + m.thoughtTokens;
 }
 
-export const EXPLORER_METRIC_DEFS: Readonly<Record<ExplorerMetric, ExplorerMetricDef>> =
-  {
-    providerCost: {
-      key: "providerCost",
-      label: "Provider cost (est.)",
-      shortLabel: "Provider cost",
-      unit: "microUsd",
-      estimated: true,
-      formula: COST_FORMULAS.providerCost,
-      extract: (m) => m.providerCostMicroUsd,
-    },
-    credits: {
-      key: "credits",
-      label: "Credits charged",
-      shortLabel: "Credits",
-      unit: "credits",
-      estimated: false,
-      formula: COST_FORMULAS.creditsUsed,
-      extract: (m) => m.creditsCharged,
-    },
-    realizedValue: {
-      key: "realizedValue",
-      label: "Realized value",
-      shortLabel: "Realized value",
-      unit: "microUsd",
-      estimated: false,
-      formula: COST_FORMULAS.realizedValue,
-      extract: (m) => m.realizedValueMicroUsd,
-    },
-    margin: {
-      key: "margin",
-      label: "Call margin (est.)",
-      shortLabel: "Call margin",
-      unit: "microUsd",
-      estimated: true,
-      formula: COST_FORMULAS.callMargin,
-      extract: (m) => m.marginMicroUsd,
-    },
-    calls: {
-      key: "calls",
-      label: "Calls",
-      shortLabel: "Calls",
-      unit: "count",
-      estimated: false,
-      formula: "Total finished AI calls (completed, failed, and cancelled).",
-      extract: (m) => m.calls,
-    },
-    tokens: {
-      key: "tokens",
-      label: "Tokens",
-      shortLabel: "Tokens",
-      unit: "count",
-      estimated: false,
-      formula:
-        "Total input tokens (including audio input tokens) + output tokens + thought tokens.",
-      extract: totalTokensOf,
-    },
-    searches: {
-      key: "searches",
-      label: "Grounded searches",
-      shortLabel: "Searches",
-      unit: "count",
-      estimated: false,
-      formula:
-        "Executed grounded web search requests (counts against the 5,000/month free tier and 1,500/day cap).",
-      extract: (m) => m.searches,
-    },
-    audioSeconds: {
-      key: "audioSeconds",
-      label: "Audio seconds",
-      shortLabel: "Audio (s)",
-      unit: "seconds",
-      estimated: false,
-      formula: "Synthesized read-aloud audio seconds (completed SPEECH calls).",
-      extract: (m) => m.audioSeconds,
-    },
-  };
+export const EXPLORER_METRIC_DEFS: Readonly<
+  Record<ExplorerMetric, ExplorerMetricDef>
+> = {
+  providerCost: {
+    key: "providerCost",
+    label: "Provider cost (est.)",
+    shortLabel: "Provider cost",
+    unit: "microUsd",
+    estimated: true,
+    formula: COST_FORMULAS.providerCost,
+    extract: (m) => m.providerCostMicroUsd,
+  },
+  credits: {
+    key: "credits",
+    label: "Credits charged",
+    shortLabel: "Credits",
+    unit: "credits",
+    estimated: false,
+    formula: COST_FORMULAS.creditsUsed,
+    extract: (m) => m.creditsCharged,
+  },
+  realizedValue: {
+    key: "realizedValue",
+    label: "Realized value",
+    shortLabel: "Realized value",
+    unit: "microUsd",
+    estimated: false,
+    formula: COST_FORMULAS.realizedValue,
+    extract: (m) => m.realizedValueMicroUsd,
+  },
+  margin: {
+    key: "margin",
+    label: "Call margin (est.)",
+    shortLabel: "Call margin",
+    unit: "microUsd",
+    estimated: true,
+    formula: COST_FORMULAS.callMargin,
+    extract: (m) => m.marginMicroUsd,
+  },
+  calls: {
+    key: "calls",
+    label: "Calls",
+    shortLabel: "Calls",
+    unit: "count",
+    estimated: false,
+    formula: "Total finished AI calls (completed, failed, and cancelled).",
+    extract: (m) => m.calls,
+  },
+  tokens: {
+    key: "tokens",
+    label: "Tokens",
+    shortLabel: "Tokens",
+    unit: "count",
+    estimated: false,
+    formula:
+      "Total input tokens (including audio input tokens) + output tokens + thought tokens.",
+    extract: totalTokensOf,
+  },
+  searches: {
+    key: "searches",
+    label: "Grounded searches",
+    shortLabel: "Searches",
+    unit: "count",
+    estimated: false,
+    formula:
+      "Executed grounded web search requests (counts against the 5,000/month free tier and 1,500/day cap).",
+    extract: (m) => m.searches,
+  },
+  audioSeconds: {
+    key: "audioSeconds",
+    label: "Audio seconds",
+    shortLabel: "Audio (s)",
+    unit: "seconds",
+    estimated: false,
+    formula: "Synthesized read-aloud audio seconds (completed SPEECH calls).",
+    extract: (m) => m.audioSeconds,
+  },
+};
 
 export function isExplorerMetric(v: string | undefined): v is ExplorerMetric {
   return Boolean(v && v in EXPLORER_METRIC_DEFS);

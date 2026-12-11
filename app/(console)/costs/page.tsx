@@ -178,20 +178,15 @@ export default async function CostsSummaryPage({
             />
 
             <KpiCard
-              label="Net revenue (before fees)"
-              formula={COST_FORMULAS.netRevenueBeforeFees}
+              label="Net revenue"
+              formula={COST_FORMULAS.netRevenue}
+              estimated={!result.data.netRevenue.current.feeReported}
               value={
-                <Money
-                  microUsd={BigInt(
-                    Math.round(
-                      result.data.summary.current.netRevenueBeforeFeesMicroUsd
-                    )
-                  )}
-                />
+                <Money microUsd={result.data.netRevenue.current.netMicroUsd} />
               }
               deltaPct={computeDeltaPct(
-                result.data.summary.current.netRevenueBeforeFeesMicroUsd,
-                result.data.summary.previous.netRevenueBeforeFeesMicroUsd
+                Number(result.data.netRevenue.current.netMicroUsd),
+                Number(result.data.netRevenue.previous.netMicroUsd)
               )}
               deltaPolarity="higher"
               deltaLabel={deltaLabel}
@@ -210,6 +205,10 @@ export default async function CostsSummaryPage({
                     microUsd={BigInt(
                       Math.round(result.data.summary.current.refundsMicroUsd)
                     )}
+                  />{" "}
+                  − Fees{" "}
+                  <Money
+                    microUsd={result.data.netRevenue.current.feeMicroUsd}
                   />{" "}
                   (ex-tax)
                 </span>
@@ -254,7 +253,17 @@ export default async function CostsSummaryPage({
               deltaPolarity="neutral"
               deltaLabel={deltaLabel}
               subtext={
-                <span>Net revenue before fees − realized credit value</span>
+                <span>
+                  Net revenue before fees (
+                  <Money
+                    microUsd={BigInt(
+                      Math.round(
+                        result.data.summary.current.netRevenueBeforeFeesMicroUsd
+                      )
+                    )}
+                  />
+                  ) − realized credit value
+                </span>
               }
             />
           </section>

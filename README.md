@@ -114,6 +114,10 @@ Validated at start by `server/env.ts`: a missing or wrong value stops the app wi
 | `BACKOFFICE_KEY_ID` | with `KLECX_API_URL` | `bo-preview-20261211-a1b2c3` | That key's id (`kid`), printed with it |
 | `KLECX_PROTECTION_BYPASS` | no | (secret) | Vercel's "Protection Bypass for Automation" secret of the **Klecx** deployment, sent as `x-vercel-protection-bypass` while its deployment protection is on |
 | `KLECX_FAKE` | no | `true` | Local only (refused on preview and production): talk to the in-process fake Klecx (`server/klecx/fake.ts`) instead, for tests and Playwright. Signs with a throwaway key when no key is set |
+| `CRON_SECRET` | for scheduled jobs | (secret, ≥ 16 characters) | Vercel Cron sends it as `Authorization: Bearer …` to the paths in `vercel.json` (Step 3.4). Without it every `/api/cron/*` call is refused. One per environment |
+| `CLOUDINARY_USAGE_CLOUD_NAME` | no (all three or none) | `klecx-preview` | Cloudinary cloud whose usage the daily job reads (Step 3.4) |
+| `CLOUDINARY_USAGE_API_KEY` | with the cloud name | (key) | A **separate** Cloudinary API key used only to read usage — never Klecx's upload key |
+| `CLOUDINARY_USAGE_API_SECRET` | with the cloud name | (secret) | That key's secret |
 
 ## Connecting to Klecx
 

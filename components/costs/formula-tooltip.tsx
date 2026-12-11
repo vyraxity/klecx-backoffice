@@ -30,9 +30,11 @@ export function FormulaTooltip({
       >
         <Info aria-hidden="true" className="h-3.5 w-3.5" />
       </button>
+      {/* `hidden` (not `invisible`) while closed: an invisible box near the
+          right edge still widened the page on phones. */}
       <span
         role="tooltip"
-        className="bg-card text-card-foreground pointer-events-none invisible absolute start-1/2 bottom-full z-30 mb-2 w-64 -translate-x-1/2 rounded-md border p-2.5 text-start text-xs leading-relaxed font-normal shadow-md opacity-0 transition-opacity group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100"
+        className="bg-card text-card-foreground pointer-events-none absolute start-1/2 bottom-full z-30 mb-2 hidden w-64 max-w-[calc(100vw-2rem)] -translate-x-1/2 rounded-md border p-2.5 text-start text-xs leading-relaxed font-normal opacity-0 shadow-md transition-opacity group-focus-within:block group-focus-within:opacity-100 group-hover:block group-hover:opacity-100"
       >
         {formula}
       </span>
@@ -44,7 +46,7 @@ export function FormulaTooltip({
 export function EstimatedBadge({ className }: { className?: string }) {
   return (
     <span
-      title="Computed from Klecx's dated provider price book; compare against vendor invoices in Step 3.4."
+      title="Computed from Klecx's dated provider price book; compare against vendor invoices in Costs → Vendors & invoices."
       className={cn(
         "border-border bg-muted/70 text-muted-foreground inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-medium tracking-wide uppercase",
         className

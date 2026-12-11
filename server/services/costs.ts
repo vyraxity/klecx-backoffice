@@ -26,11 +26,10 @@ import {
   monthToDateUtcRange,
 } from "@/lib/costs/ranges";
 import { labelForGroupKey, totalTokensOf } from "@/lib/costs/labels";
-import {
-  sortBreakdownRows,
-  type ExplorerSortKey,
-} from "@/lib/costs/explorer";
+import { sortBreakdownRows, type ExplorerSortKey } from "@/lib/costs/explorer";
 import { buildCsv } from "@/lib/format/csv";
+import { paymentFeeEstimate } from "@/lib/costs/pnl";
+import { listCostSettings, settingsIn } from "@/server/services/cost-entries";
 import { formatMicroUsd } from "@/lib/format/money";
 
 /**
@@ -43,8 +42,7 @@ import { formatMicroUsd } from "@/lib/format/money";
  */
 
 export type CostLoadResult<T> =
-  | { ok: true; data: T }
-  | { ok: false; error: KlecxErrorView };
+  { ok: true; data: T } | { ok: false; error: KlecxErrorView };
 
 async function runKlecxLoad<T>(
   fn: () => Promise<T>
@@ -59,9 +57,60 @@ async function runKlecxLoad<T>(
   }
 }
 
+/** Net revenue after the payment provider's fee, for one period (A5 §4). */
+export type NetRevenue = {
+  /** Creem's fee: as reported by Klecx when it ever is, else the configured rate (Step 3.4). */
+  feeMicroUsd: bigint;
+  feeReported: boolean;
+  /** Ex-tax gross − refunds − fee. */
+  netMicroUsd: bigint;
+};
+
+type RevenuePeriod = KlecxCostSummary["current"];
+
+/** Same fee rule as the Monthly P&L (`buildPnl`), with the cost settings in force in the period's last month. */
+export function netRevenueOf(
+  period: RevenuePeriod,
+  settings: Parameters<typeof paymentFeeEstimate>[1]
+): NetRevenue {
+  const reported = period.providerFeeMicroUsd !== null;
+  const fee = reported
+    ? BigInt(Math.round(period.providerFeeMicroUsd!))
+    : paymentFeeEstimate(
+        {
+          grossMicroUsd: BigInt(Math.round(period.grossRevenueMicroUsd)),
+          taxMicroUsd: BigInt(Math.round(period.taxMicroUsd)),
+          paymentCount: period.paymentCount,
+        },
+        settings
+      );
+  return {
+    feeMicroUsd: fee,
+    feeReported: reported,
+    netMicroUsd: BigInt(Math.round(period.netRevenueBeforeFeesMicroUsd)) - fee,
+  };
+}
+
+async function netRevenueFor(
+  summary: KlecxCostSummary
+): Promise<{ current: NetRevenue; previous: NetRevenue }> {
+  const rows = await listCostSettings();
+  return {
+    current: netRevenueOf(
+      summary.current,
+      settingsIn(rows, summary.current.to.slice(0, 7))
+    ),
+    previous: netRevenueOf(
+      summary.previous,
+      settingsIn(rows, summary.previous.to.slice(0, 7))
+    ),
+  };
+}
+
 export type OverviewCostData = {
   summary: KlecxCostSummary;
   snapshot: KlecxUsageSnapshot;
+  netRevenue: { current: NetRevenue; previous: NetRevenue };
 };
 
 /** Month-to-date cost summary + latest paying-accounts snapshot for Overview (`costs.read`). */
@@ -77,13 +126,14 @@ export async function loadOverviewCostData(
       klecx.get(`/api/v1/admin/costs/summary?${qs}`, klecxCostSummarySchema),
       klecx.get(`/api/v1/admin/usage/snapshot?${qs}`, klecxUsageSnapshotSchema),
     ]);
-    return { summary, snapshot };
+    return { summary, snapshot, netRevenue: await netRevenueFor(summary) };
   });
 }
 
 export type CostSummaryPageData = {
   summary: KlecxCostSummary;
   timeseries: KlecxCostTimeseries;
+  netRevenue: { current: NetRevenue; previous: NetRevenue };
 };
 
 /** Data for Costs → Summary (`costs.read`). */
@@ -101,7 +151,7 @@ export async function loadCostSummaryData(
         klecxCostTimeseriesSchema
       ),
     ]);
-    return { summary, timeseries };
+    return { summary, timeseries, netRevenue: await netRevenueFor(summary) };
   });
 }
 

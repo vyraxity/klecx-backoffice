@@ -82,7 +82,10 @@ export default async function HomePage() {
 
       {canReadCosts && costResult ? (
         costResult.ok ? (
-          <section aria-label="Month-to-date costs and revenue" className="space-y-4">
+          <section
+            aria-label="Month-to-date costs and revenue"
+            className="space-y-4"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold">
                 Month-to-date ({costResult.data.summary.range.from} to{" "}
@@ -97,26 +100,29 @@ export default async function HomePage() {
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
               <KpiCard
                 label="MTD net revenue"
-                formula={COST_FORMULAS.netRevenueBeforeFees}
+                formula={COST_FORMULAS.netRevenue}
+                estimated={!costResult.data.netRevenue.current.feeReported}
                 value={
                   <Money
-                    microUsd={BigInt(
-                      Math.round(
-                        costResult.data.summary.current
-                          .netRevenueBeforeFeesMicroUsd
-                      )
-                    )}
+                    microUsd={costResult.data.netRevenue.current.netMicroUsd}
                   />
                 }
                 deltaPct={computeDeltaPct(
-                  costResult.data.summary.current.netRevenueBeforeFeesMicroUsd,
-                  costResult.data.summary.previous.netRevenueBeforeFeesMicroUsd
+                  Number(costResult.data.netRevenue.current.netMicroUsd),
+                  Number(costResult.data.netRevenue.previous.netMicroUsd)
                 )}
                 deltaPolarity="higher"
                 deltaLabel="vs prior window"
                 subtext={
                   <span>
-                    Ex-tax, before fees ·{" "}
+                    Ex-tax, after{" "}
+                    <Money
+                      microUsd={costResult.data.netRevenue.current.feeMicroUsd}
+                    />{" "}
+                    {costResult.data.netRevenue.current.feeReported
+                      ? "Creem fees"
+                      : "estimated Creem fees"}{" "}
+                    ·{" "}
                     {formatCount(costResult.data.summary.current.paymentCount)}{" "}
                     payments
                   </span>
@@ -156,9 +162,7 @@ export default async function HomePage() {
                 label="MTD call margin"
                 formula={COST_FORMULAS.callMargin}
                 estimated
-                value={formatPercent(
-                  costResult.data.summary.current.marginPct
-                )}
+                value={formatPercent(costResult.data.summary.current.marginPct)}
                 deltaPct={
                   costResult.data.summary.current.marginPct !== null &&
                   costResult.data.summary.previous.marginPct !== null
@@ -262,7 +266,9 @@ export default async function HomePage() {
           <ErrorState
             title="Could not load Klecx cost summary"
             message={costResult.error.message}
-            requestId={costResult.error.klecxRequestId ?? costResult.error.requestId}
+            requestId={
+              costResult.error.klecxRequestId ?? costResult.error.requestId
+            }
             action={
               canManageConnection ? (
                 <Link

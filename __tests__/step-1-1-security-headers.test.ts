@@ -5,7 +5,9 @@ import { proxy, config } from "@/proxy";
 import { buildCsp, createNonce } from "@/lib/security/headers";
 
 function run(pathname: string) {
-  return proxy(new NextRequest(new URL(pathname, "https://backoffice-dev.klecx.com")));
+  return proxy(
+    new NextRequest(new URL(pathname, "https://backoffice-dev.klecx.com"))
+  );
 }
 
 describe("security headers (proxy.ts)", () => {
@@ -13,15 +15,22 @@ describe("security headers (proxy.ts)", () => {
     expect(config.matcher).toEqual(["/:path*"]);
   });
 
-  it.each(["/", "/robots.txt", "/sign-in"])("sets the fixed headers on %s", (p) => {
-    const res = run(p);
-    expect(res.headers.get("x-robots-tag")).toBe("noindex, nofollow, noarchive");
-    // Not no-referrer: it makes browsers send `Origin: null`, which breaks server actions.
-    expect(res.headers.get("referrer-policy")).toBe("same-origin");
-    expect(res.headers.get("strict-transport-security")).toMatch(/max-age=63072000/);
-    expect(res.headers.get("x-content-type-options")).toBe("nosniff");
-    expect(res.headers.get("x-frame-options")).toBe("DENY");
-  });
+  it.each(["/", "/robots.txt", "/sign-in"])(
+    "sets the fixed headers on %s",
+    (p) => {
+      const res = run(p);
+      expect(res.headers.get("x-robots-tag")).toBe(
+        "noindex, nofollow, noarchive"
+      );
+      // Not no-referrer: it makes browsers send `Origin: null`, which breaks server actions.
+      expect(res.headers.get("referrer-policy")).toBe("same-origin");
+      expect(res.headers.get("strict-transport-security")).toMatch(
+        /max-age=63072000/
+      );
+      expect(res.headers.get("x-content-type-options")).toBe("nosniff");
+      expect(res.headers.get("x-frame-options")).toBe("DENY");
+    }
+  );
 
   it("gives pages a CSP with a fresh nonce and no inline or eval scripts", () => {
     const a = run("/").headers.get("content-security-policy")!;
@@ -40,14 +49,18 @@ describe("security headers (proxy.ts)", () => {
 
   it("passes the nonce to the page render", () => {
     const res = run("/");
-    const nonce = /'nonce-([^']+)'/.exec(res.headers.get("content-security-policy")!)?.[1];
+    const nonce = /'nonce-([^']+)'/.exec(
+      res.headers.get("content-security-policy")!
+    )?.[1];
     // NextResponse.next({ request: { headers } }) forwards overridden request headers this way.
     expect(res.headers.get("x-middleware-request-x-nonce")).toBe(nonce);
   });
 
   it("locks API answers down and never caches them", () => {
     const res = run("/api/anything");
-    expect(res.headers.get("content-security-policy")).toBe("default-src 'none'; frame-ancestors 'none'");
+    expect(res.headers.get("content-security-policy")).toBe(
+      "default-src 'none'; frame-ancestors 'none'"
+    );
     expect(res.headers.get("cache-control")).toBe("no-store");
     expect(res.headers.get("x-middleware-request-x-nonce")).toBeNull();
   });
@@ -62,7 +75,10 @@ describe("security headers (proxy.ts)", () => {
   });
 
   it("robots.txt disallows everything", () => {
-    const robots = fs.readFileSync(path.join(process.cwd(), "public", "robots.txt"), "utf8");
+    const robots = fs.readFileSync(
+      path.join(process.cwd(), "public", "robots.txt"),
+      "utf8"
+    );
     expect(robots).toMatch(/User-agent: \*\s+Disallow: \/\s*$/);
   });
 });
