@@ -58,6 +58,13 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: "layout-dashboard",
   },
   {
+    href: "/people",
+    label: "People",
+    group: "People",
+    anyOf: ["users.read"],
+    icon: "users",
+  },
+  {
     href: "/approvals",
     label: "Approvals",
     group: "Admin",

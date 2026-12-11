@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { EnvironmentBadge } from "@/components/layout/environment-badge";
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { ThemeSwitcher } from "@/components/layout/theme-switcher";
-import { GlobalSearchPlaceholder } from "@/components/layout/global-search";
+import { GlobalSearch } from "@/components/layout/global-search";
 import { AdminMenu } from "@/components/layout/admin-menu";
 import { useModalFocus } from "@/lib/a11y/use-modal-focus";
 
@@ -24,6 +24,8 @@ export type ConsoleShellProps = {
   };
   nav: readonly NavGroupSection[];
   signOutAction: () => Promise<void>;
+  /** Show the person search (the admin holds `users.read`, Step 4.1). */
+  canSearchPeople?: boolean;
   /** Optional top-bar banner slot (e.g. Step 6.1 paused-feature alert). */
   banner?: React.ReactNode;
   children: React.ReactNode;
@@ -32,7 +34,7 @@ export type ConsoleShellProps = {
 /**
  * Consistent frame for every console screen (guide Step 1.4): fixed sidebar on
  * desktop, slide-over drawer on mobile, sticky top bar with environment badge,
- * disabled search placeholder, theme toggle, and admin menu.
+ * person search (with `users.read`), theme toggle, and admin menu.
  */
 export function ConsoleShell({
   env,
@@ -40,6 +42,7 @@ export function ConsoleShell({
   admin,
   nav,
   signOutAction,
+  canSearchPeople = false,
   banner,
   children,
 }: ConsoleShellProps) {
@@ -145,7 +148,7 @@ export function ConsoleShell({
           </div>
 
           <div className="hidden flex-1 justify-center px-2 md:flex">
-            <GlobalSearchPlaceholder />
+            {canSearchPeople ? <GlobalSearch /> : null}
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
