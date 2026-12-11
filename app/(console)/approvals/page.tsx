@@ -12,6 +12,7 @@ import {
   StatusBadge,
 } from "@/components/shared";
 import { DecideApproval } from "@/components/admin/decide-approval";
+import { personPath } from "@/lib/routes/people";
 
 export const metadata: Metadata = { title: "Approvals" };
 
@@ -95,7 +96,18 @@ export default async function ApprovalsPage({
                   <dt className="text-muted-foreground inline">
                     Person (Klecx id):{" "}
                   </dt>
-                  <dd className="inline font-mono text-xs">{r.targetUserId}</dd>
+                  <dd className="inline font-mono text-xs">
+                    {access.permissions.has("users.read") ? (
+                      <Link
+                        href={personPath(r.targetUserId)}
+                        className="underline-offset-4 hover:underline"
+                      >
+                        {r.targetUserId}
+                      </Link>
+                    ) : (
+                      r.targetUserId
+                    )}
+                  </dd>
                 </div>
                 <div>
                   <dt className="text-muted-foreground inline">Asked by: </dt>

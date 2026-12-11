@@ -1,5 +1,5 @@
 /**
- * The vendor list (guide Step 3.4), seeded by migration `20261211_pnl_invoices`
+ * The vendor list (guide Step 3.4), seeded by migration `20261211b_pnl_invoices`
  * (ids = keys) and the default cost settings (guide A5 §4, Part D answer 4).
  */
 

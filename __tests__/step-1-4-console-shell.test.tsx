@@ -33,6 +33,7 @@ describe("<ConsoleShell>", () => {
             roles: [role.name],
           }}
           nav={nav}
+          canSearchPeople={role.permissions.includes("users.read")}
           signOutAction={async () => {}}
         >
           <div>Body content</div>
@@ -42,9 +43,15 @@ describe("<ConsoleShell>", () => {
       // Environment badge always shown.
       expect(screen.getByText("PREVIEW")).toBeInTheDocument();
 
-      // Disabled global search placeholder until Step 4.1.
-      const search = screen.getByRole("searchbox");
-      expect(search).toBeDisabled();
+      // Person search (Step 4.1) only with users.read: a GET form to /people.
+      if (role.permissions.includes("users.read")) {
+        const search = screen.getByRole("searchbox");
+        expect(search).toBeEnabled();
+        expect(search).toHaveAttribute("name", "q");
+        expect(search.closest("form")).toHaveAttribute("action", "/people");
+      } else {
+        expect(screen.queryByRole("searchbox")).toBeNull();
+      }
 
       // Sidebar shows only permitted items and hides empty sections.
       const sidebar = screen.getByLabelText("Sidebar");
@@ -77,8 +84,19 @@ describe("<ConsoleShell>", () => {
         ).toBeNull();
       }
 
-      // Sections without screens yet are hidden.
-      for (const emptyGroup of ["People", "Support", "Billing", "Operations"]) {
+      // People needs users.read (Step 4.1); sections without screens yet are hidden.
+      if (role.permissions.includes("users.read")) {
+        expect(
+          within(sidebar).getByRole("link", { name: "People" })
+        ).toBeInTheDocument();
+      } else {
+        expect(within(sidebar).queryByRole("link", { name: "People" })).toBeNull();
+      }
+      for (const emptyGroup of [
+        "Support",
+        "Billing",
+        "Operations",
+      ]) {
         expect(within(sidebar).queryByText(emptyGroup)).toBeNull();
       }
       // Costs (Step 3.4) shows with costs.read or costs.manage.

@@ -125,7 +125,19 @@ export type KlecxResult<T> = {
   klecxRequestId: string | null;
 };
 
-type RequestOptions = { body?: unknown; write?: WriteOptions };
+type RequestOptions = {
+  body?: unknown;
+  write?: WriteOptions;
+  /**
+   * Step 4.1: read a person's sign-in IPs under an approved reveal. Only for
+   * `GET /api/v1/admin/users/:id/sign-in-ips` with `:id` = the reveal's
+   * person; the client checks the approval itself (approved, unexpired, asked
+   * by this admin) before it signs `ipSubject` + `approvalId` into the token.
+   */
+  ipReveal?: { subject: string; approvalId: string };
+};
+
+export const SIGN_IN_IPS_ROUTE = "/api/v1/admin/users/:id/sign-in-ips";
 
 export type KlecxClient = {
   readonly config: KlecxConfig | null;
@@ -205,6 +217,8 @@ export function createKlecxClient(
       );
       throw new Refused("forbidden", "You don't have permission to do this.");
     }
+    if (opts.ipReveal)
+      await checkIpReveal(actor, method, route, url, opts.ipReveal);
 
     try {
       if (!config) {
@@ -267,6 +281,50 @@ export function createKlecxClient(
   };
 }
 
+/** An IP reveal is signed only for its own route and person, and only while the approval holds. */
+async function checkIpReveal(
+  actor: Actor,
+  method: KlecxMethod,
+  route: KlecxRoute,
+  url: URL | null,
+  reveal: { subject: string; approvalId: string }
+) {
+  const pathname = url?.pathname ?? "";
+  const expected = SIGN_IN_IPS_ROUTE.replace(
+    ":id",
+    encodeURIComponent(reveal.subject)
+  );
+  const approval = await db.approvalRequest.findFirst({
+    where: {
+      id: reveal.approvalId,
+      kind: "ip_reveal",
+      requesterId: actor.id,
+      targetUserId: reveal.subject,
+      status: "APPROVED",
+      validUntil: { gt: new Date() },
+    },
+    select: { id: true },
+  });
+  if (
+    method !== "GET" ||
+    route.path !== SIGN_IN_IPS_ROUTE ||
+    (url !== null && pathname !== expected) ||
+    !approval
+  ) {
+    await auditRefusal(
+      actor,
+      "user.ips_viewed",
+      "users.ip.request",
+      "forbidden",
+      {
+        targetType: "user",
+        targetId: reveal.subject,
+      }
+    );
+    throw new Refused("forbidden", "No approved IP reveal for this person.");
+  }
+}
+
 /** Checks the path and finds its route in `KLECX_ROUTES` (a call to an unlisted route is a programming error). */
 function resolve(
   method: KlecxMethod,
@@ -319,6 +377,7 @@ async function send<S extends z.ZodType>(
       pathWithQuery,
       body,
       reason: opts.write?.reason,
+      ipReveal: opts.ipReveal,
     });
     const headers: Record<string, string> = {
       authorization: `${TOKEN_SCHEME} ${token}`,

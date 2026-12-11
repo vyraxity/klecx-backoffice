@@ -102,8 +102,9 @@ describe("permission-filtered navigation", () => {
       const groups = sections.map((s) => s.group);
       const hrefs = sections.flatMap((s) => s.items.map((i) => i.href));
 
-      // Groups without screens yet are hidden for every role.
-      expect(groups).not.toContain("People");
+      // People (Step 4.1) needs users.read; groups without screens yet are hidden.
+      const people = role.permissions.includes("users.read");
+      expect(groups.includes("People")).toBe(people);
       expect(groups).not.toContain("Support");
       expect(groups).not.toContain("Billing");
       expect(groups).not.toContain("Operations");
@@ -120,6 +121,7 @@ describe("permission-filtered navigation", () => {
       if (role.key === "owner" || role.key === "admin") {
         expect(hrefs.filter((h) => !h.startsWith("/costs"))).toEqual([
           "/",
+          "/people",
           "/approvals",
           "/admins",
           "/roles",
@@ -127,10 +129,9 @@ describe("permission-filtered navigation", () => {
           CONNECTION_NAV_ITEM.href,
         ]);
       } else {
-        expect(hrefs.filter((h) => !h.startsWith("/costs"))).toEqual([
-          "/",
-          "/approvals",
-        ]);
+        expect(hrefs.filter((h) => !h.startsWith("/costs"))).toEqual(
+          people ? ["/", "/people", "/approvals"] : ["/", "/approvals"]
+        );
       }
     }
   });

@@ -45,6 +45,7 @@ model Admin {
   approvalsExecuted  ApprovalRequest[]   @relation("ApprovalExecutor")
   transfersFrom      OwnershipTransfer[] @relation("TransferFrom")
   transfersTo        OwnershipTransfer[] @relation("TransferTo")
+  userNotes          UserNote[]
 
   @@map("admins")
 }
@@ -272,6 +273,22 @@ model OwnershipTransfer {
 
   @@index([status, expiresAt])
   @@map("ownership_transfers")
+}
+
+/// Step 4.1: internal notes about a Klecx person, written by staff, never sent
+/// to Klecx. `klecxUserId` is Klecx's user id (no foreign key: Klecx's data
+/// lives in its own database). Erased when Klecx erases the account (Step 4.4).
+model UserNote {
+  id          String    @id @default(uuid(7))
+  klecxUserId String    @map("klecx_user_id")
+  adminId     String    @map("admin_id")
+  body        String
+  createdAt   DateTime  @default(now()) @map("created_at")
+  editedAt    DateTime? @map("edited_at")
+  admin       Admin     @relation(fields: [adminId], references: [id])
+
+  @@index([klecxUserId, createdAt])
+  @@map("user_notes")
 }
 
 // ── Step 3.4: vendors, cost entries, cost settings (guide A5 §4–6) ──────────
