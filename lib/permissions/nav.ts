@@ -37,6 +37,12 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "Admin",
     anyOf: ["admins.read"],
   },
+  {
+    href: "/admin/connection",
+    label: "Connection",
+    group: "Admin",
+    anyOf: ["settings.manage"],
+  },
 ];
 
 /** The items an admin with `permissions` can open, in group order. */

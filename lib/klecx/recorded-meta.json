@@ -1,0 +1,114 @@
+{
+  "recordedFrom": "vyraxity/klecx dev @ dda8054 (2026-12-11)",
+  "meta": {
+    "environment": "klecx-local",
+    "version": null,
+    "permissions": [
+      "admins.read",
+      "admins.manage",
+      "ownership.transfer",
+      "approvals.decide",
+      "users.read",
+      "users.pii",
+      "users.ip.request",
+      "users.moderate",
+      "users.security",
+      "users.profile",
+      "users.deletion",
+      "users.erase",
+      "exports.manage",
+      "support.read",
+      "support.manage",
+      "collaborators.manage",
+      "signups.manage",
+      "billing.read",
+      "billing.manage",
+      "credits.read",
+      "credits.adjust",
+      "costs.read",
+      "costs.accounts",
+      "costs.manage",
+      "metrics.read",
+      "alerts.read",
+      "alerts.manage",
+      "features.read",
+      "features.manage",
+      "jobs.read",
+      "jobs.run",
+      "speech.manage",
+      "settings.manage"
+    ],
+    "routes": [
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/meta",
+        "permission": null
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/users/:id/suspend",
+        "permission": "users.moderate"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/users/:id/unsuspend",
+        "permission": "users.moderate"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/users/:id/freeze-credits",
+        "permission": "users.moderate"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/users/:id/unfreeze-credits",
+        "permission": "users.moderate"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/users/:id/reset-two-factor",
+        "permission": "users.security"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/users/:id/purge-deleted",
+        "permission": "users.erase"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/users/:id/reset-username-limit",
+        "permission": "users.profile"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/features",
+        "permission": "features.read"
+      },
+      {
+        "method": "PUT",
+        "path": "/api/v1/admin/features/:key",
+        "permission": "features.manage"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/alerts",
+        "permission": "alerts.read"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/alerts/run",
+        "permission": "alerts.manage"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/metrics",
+        "permission": "metrics.read"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/monitoring/test-error",
+        "permission": "alerts.manage"
+      }
+    ]
+  }
+}
