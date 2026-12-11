@@ -150,4 +150,6 @@ Each environment has its own backoffice database and its own signing key pair. O
   - Realized value applies `payerUsdPerCredit` only to credits drawn from the plan allowance (`plan_delta`); admin-granted top-up credits (`topup_delta`) are valued at `$0` (A5).
   - First-turn workspace titles (`generateWorkspaceTitle`) record a `TITLE` `Generation` (`workspaceId: null`, 0 credits) and its `ai_cost_records` row; `QUESTION_BATCH`, `DOCUMENT_REVIEW` and `IMAGE` now also persist `usage` on `Generation` at completion so daily cost sums match `/api/v1/admin/metrics`.
 
+- **2026-12-11 — Quiet start-up logs:** every `pg` connection string goes through `pgConnectionString()` (`lib/db/pg-connection-string.mjs`: `sslmode=prefer|require|verify-ca` → `verify-full`, which pg 8 already applies, so its SECURITY WARNING stops; same helper as Klecx). `nextCookies()` stays the last Better Auth plugin (a test checks it). Test: `__tests__/fix-pg-sslmode-warning.test.ts`.
+
 (Guide Part D lists the owner's answers of 2026-11-30; no decision is open.)
