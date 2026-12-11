@@ -16,6 +16,7 @@ import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
 import { config as loadEnv } from "dotenv";
 import pg from "pg";
+import { pgConnectionString } from "../lib/db/pg-connection-string.mjs";
 
 loadEnv({ path: [".env.local", ".env"], quiet: true });
 
@@ -47,7 +48,7 @@ if (allowed.length > 0 && !allowed.includes(email.slice(email.lastIndexOf("@") +
   fail(`${email} isn't on an allowed domain (ALLOWED_ADMIN_EMAIL_DOMAINS: ${allowed.join(", ")}).`);
 }
 
-const client = new pg.Client({ connectionString: DIRECT_URL || DATABASE_URL });
+const client = new pg.Client({ connectionString: pgConnectionString(DIRECT_URL || DATABASE_URL) });
 await client.connect();
 try {
   await client.query("BEGIN");
