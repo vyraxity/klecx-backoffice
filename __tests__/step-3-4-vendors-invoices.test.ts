@@ -118,12 +118,23 @@ describe("permissions", () => {
         .flatMap((g) => g.items.map((i) => i.href))
         .filter((h) => h.startsWith("/costs"));
     };
+    // Step 3.3's Summary, Explorer, Plans (costs.read) and Top accounts
+    // (costs.accounts) come first.
     expect(await hrefs(["finance"])).toEqual([
+      "/costs",
+      "/costs/explorer",
+      "/costs/plans",
+      "/costs/top-accounts",
       "/costs/pnl",
       "/costs/vendors",
       "/costs/settings",
     ]);
-    expect(await hrefs(["operations"])).toEqual(["/costs/pnl"]);
+    expect(await hrefs(["operations"])).toEqual([
+      "/costs",
+      "/costs/explorer",
+      "/costs/plans",
+      "/costs/pnl",
+    ]);
     expect(await hrefs(["support"])).toEqual([]);
   });
 });

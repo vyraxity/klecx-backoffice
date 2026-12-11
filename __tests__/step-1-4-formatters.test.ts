@@ -96,7 +96,7 @@ describe("parseTheme", () => {
 });
 
 describe("permission-filtered navigation", () => {
-  it("hides sections without screens yet and filters Admin links by permission", () => {
+  it("hides sections without screens yet and filters Admin and Costs links by permission", () => {
     for (const role of BUILT_IN_ROLES) {
       const sections = navFor(role.permissions);
       const groups = sections.map((s) => s.group);
@@ -108,9 +108,14 @@ describe("permission-filtered navigation", () => {
       expect(groups).not.toContain("Support");
       expect(groups).not.toContain("Billing");
       expect(groups).not.toContain("Operations");
-      // Costs (Step 3.4): the P&L with costs.read, the rest with costs.manage.
+      // Costs: Step 3.3 (Summary, Explorer, Plans with costs.read; Top accounts
+      // with costs.accounts) and Step 3.4 (P&L with costs.read, the rest with costs.manage).
       const perms: readonly string[] = role.permissions;
       const costs = [
+        ...(perms.includes("costs.read")
+          ? ["/costs", "/costs/explorer", "/costs/plans"]
+          : []),
+        ...(perms.includes("costs.accounts") ? ["/costs/top-accounts"] : []),
         ...(perms.includes("costs.read") ? ["/costs/pnl"] : []),
         ...(perms.includes("costs.manage")
           ? ["/costs/vendors", "/costs/settings"]

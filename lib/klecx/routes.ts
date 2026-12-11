@@ -105,11 +105,31 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     path: "/api/v1/admin/monitoring/test-error",
     permission: "alerts.manage",
   },
-  // Step 3.4 (Monthly P&L, Vendors & invoices).
+  // Costs: Step 3.4 (Monthly P&L, Vendors & invoices) and Step 3.3 (dashboards).
   {
     method: "GET",
     path: "/api/v1/admin/costs/summary",
     permission: "costs.read",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/costs/timeseries",
+    permission: "costs.read",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/costs/breakdown",
+    permission: "costs.read",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/costs/unit-economics",
+    permission: "costs.read",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/costs/top-accounts",
+    permission: "costs.accounts",
   },
   {
     method: "GET",

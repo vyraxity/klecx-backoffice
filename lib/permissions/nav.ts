@@ -24,6 +24,9 @@ export type NavIconName =
   | "life-buoy"
   | "credit-card"
   | "dollar-sign"
+  | "bar-chart-3"
+  | "layers"
+  | "trophy"
   | "activity"
   | "check-circle"
   | "shield"
@@ -40,6 +43,8 @@ export type NavItem = {
   /** Shown when the admin holds any of these; empty = everyone. */
   anyOf: readonly Permission[];
   icon?: NavIconName;
+  /** Match only the exact pathname (prevents `/costs` from highlighting on `/costs/explorer`). */
+  exact?: boolean;
 };
 
 /** Admin → Connection (Step 2.2, `app/(console)/admin/connection`). */
@@ -59,7 +64,43 @@ export const NAV_ITEMS: readonly NavItem[] = [
     anyOf: [],
     icon: "layout-dashboard",
   },
-  // Costs (Step 3.4; Step 3.3 adds Summary, Explorer, Plans, Top accounts).
+  {
+    href: "/people",
+    label: "People",
+    group: "People",
+    anyOf: ["users.read"],
+    icon: "users",
+  },
+  // Costs: Steps 3.3 (Summary, Explorer, Plans, Top accounts) and 3.4.
+  {
+    href: "/costs",
+    label: "Summary",
+    group: "Costs",
+    anyOf: ["costs.read"],
+    icon: "dollar-sign",
+    exact: true,
+  },
+  {
+    href: "/costs/explorer",
+    label: "Explorer",
+    group: "Costs",
+    anyOf: ["costs.read"],
+    icon: "bar-chart-3",
+  },
+  {
+    href: "/costs/plans",
+    label: "Plans",
+    group: "Costs",
+    anyOf: ["costs.read"],
+    icon: "layers",
+  },
+  {
+    href: "/costs/top-accounts",
+    label: "Top accounts",
+    group: "Costs",
+    anyOf: ["costs.accounts"],
+    icon: "trophy",
+  },
   {
     href: "/costs/pnl",
     label: "Monthly P&L",
@@ -80,13 +121,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "Costs",
     anyOf: ["costs.manage"],
     icon: "sliders",
-  },
-  {
-    href: "/people",
-    label: "People",
-    group: "People",
-    anyOf: ["users.read"],
-    icon: "users",
   },
   {
     href: "/approvals",

@@ -220,6 +220,10 @@ describe("navigation", () => {
     expect(labels(A3_ROLES.owner!.permissions)).toEqual([
       "Overview",
       "People",
+      "Summary",
+      "Explorer",
+      "Plans",
+      "Top accounts",
       "Monthly P&L",
       "Vendors & invoices",
       "Cost settings",

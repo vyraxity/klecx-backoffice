@@ -84,6 +84,31 @@ describe("<ConsoleShell>", () => {
         ).toBeNull();
       }
 
+      const perms = new Set<string>(role.permissions);
+      if (perms.has("costs.read")) {
+        expect(
+          within(sidebar).getByRole("link", { name: "Summary" })
+        ).toBeInTheDocument();
+        expect(
+          within(sidebar).getByRole("link", { name: "Explorer" })
+        ).toBeInTheDocument();
+        expect(
+          within(sidebar).getByRole("link", { name: "Plans" })
+        ).toBeInTheDocument();
+      } else {
+        expect(within(sidebar).queryByRole("link", { name: "Summary" })).toBeNull();
+        expect(within(sidebar).queryByRole("link", { name: "Explorer" })).toBeNull();
+        expect(within(sidebar).queryByRole("link", { name: "Plans" })).toBeNull();
+      }
+      if (perms.has("costs.accounts")) {
+        expect(
+          within(sidebar).getByRole("link", { name: "Top accounts" })
+        ).toBeInTheDocument();
+      } else {
+        expect(
+          within(sidebar).queryByRole("link", { name: "Top accounts" })
+        ).toBeNull();
+      }
       // People needs users.read (Step 4.1); sections without screens yet are hidden.
       if (role.permissions.includes("users.read")) {
         expect(
@@ -99,9 +124,10 @@ describe("<ConsoleShell>", () => {
       ]) {
         expect(within(sidebar).queryByText(emptyGroup)).toBeNull();
       }
-      // Costs (Step 3.4) shows with costs.read or costs.manage.
+      // Costs (Steps 3.3, 3.4) shows with costs.read, costs.accounts or costs.manage.
       const hasCosts = role.permissions.some(
-        (p) => p === "costs.read" || p === "costs.manage"
+        (p) =>
+          p === "costs.read" || p === "costs.accounts" || p === "costs.manage"
       );
       if (hasCosts)
         expect(within(sidebar).getByText("Costs")).toBeInTheDocument();
