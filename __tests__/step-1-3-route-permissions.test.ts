@@ -5,7 +5,7 @@ import { resetDb } from "@/test-utils/db";
 import { signedInStaff, staff } from "@/test-utils/actors";
 import { CookieJar } from "@/test-utils/auth";
 import { resetMemoryLimits } from "@/server/rate-limit";
-import { ROUTE_PERMISSIONS } from "@/lib/permissions/routes";
+import { CRON_ROUTES, ROUTE_PERMISSIONS } from "@/lib/permissions/routes";
 import { isPermission } from "@/lib/permissions/catalog";
 import { Refused, type Actor } from "@/server/authz/permissions";
 import {
@@ -51,7 +51,10 @@ function urlOf(file: string) {
 }
 
 const consolePages = walk(path.join(ROOT, "app", "(console)"), "page.tsx");
-const apiRoutes = walk(path.join(ROOT, "app", "api"), "route.ts");
+const allApiRoutes = walk(path.join(ROOT, "app", "api"), "route.ts");
+// Scheduled jobs (Step 3.4) are checked by their CRON_SECRET instead (below).
+const cronRoutes = allApiRoutes.filter((f) => CRON_ROUTES.includes(urlOf(f)));
+const apiRoutes = allApiRoutes.filter((f) => !CRON_ROUTES.includes(urlOf(f)));
 const actionFiles = walk(path.join(ROOT, "app", "(console)"), "actions.ts");
 
 describe("every console page and API route is in ROUTE_PERMISSIONS and checks it", () => {
@@ -94,6 +97,21 @@ describe("every console page and API route is in ROUTE_PERMISSIONS and checks it
       new RegExp(`requirePermissionForApi\\([^)]*"${perm}"\\)`)
     );
   });
+});
+
+describe("scheduled-job routes check CRON_SECRET", () => {
+  it("lists only files that exist", () => {
+    expect(cronRoutes.map(urlOf).sort()).toEqual([...CRON_ROUTES].sort());
+  });
+  it.each(cronRoutes.map((f) => [urlOf(f), f]))(
+    "cron route %s",
+    (_url, file) => {
+      const src = fs.readFileSync(file, "utf8");
+      expect(src).toMatch(
+        /if \(!isCronAuthorized\(request\.headers\)\)\s*return/
+      );
+    }
+  );
 });
 
 /** Console server actions: every one goes through `runAdminAction` (which builds the actor for a service). */

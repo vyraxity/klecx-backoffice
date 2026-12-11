@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "vyraxity/klecx dev @ dda8054 (2026-12-11)",
+  "recordedFrom": "vyraxity/klecx dev @ 7bd660c (2026-12-11)",
   "meta": {
     "environment": "klecx-local",
     "version": null,
@@ -108,6 +108,41 @@
         "method": "POST",
         "path": "/api/v1/admin/monitoring/test-error",
         "permission": "alerts.manage"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/costs/summary",
+        "permission": "costs.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/costs/timeseries",
+        "permission": "costs.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/costs/breakdown",
+        "permission": "costs.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/costs/unit-economics",
+        "permission": "costs.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/costs/top-accounts",
+        "permission": "costs.accounts"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/users/:id/costs",
+        "permission": "costs.accounts"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/usage/snapshot",
+        "permission": "costs.read"
       }
     ]
   }

@@ -42,7 +42,9 @@ describe("<ConfirmDialog> keyboard", () => {
     const close = screen.getByRole("button", { name: "Close dialog" });
     close.focus();
     fireEvent.keyDown(document, { key: "Tab", shiftKey: true });
-    expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(true);
+    expect(screen.getByRole("dialog").contains(document.activeElement)).toBe(
+      true
+    );
     expect(document.activeElement).not.toBe(close);
 
     // Escape works wherever focus is in the dialog.
@@ -54,7 +56,9 @@ describe("<ConfirmDialog> keyboard", () => {
   it("starts empty when opened again", () => {
     render(<Harness onConfirm={jest.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
-    fireEvent.change(screen.getByLabelText(/Reason/), { target: { value: "old reason" } });
+    fireEvent.change(screen.getByLabelText(/Reason/), {
+      target: { value: "old reason" },
+    });
     fireEvent.keyDown(document, { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Open" }));
     expect(screen.getByLabelText(/Reason/)).toHaveValue("");
@@ -93,7 +97,11 @@ describe("<AdminMenu> keyboard", () => {
   it("opens with focus on the first item, moves with arrows, Escape returns to the button", () => {
     render(
       <AdminMenu
-        admin={{ name: "Ada Lovelace", email: "ada@example.com", roles: ["Owner"] }}
+        admin={{
+          name: "Ada Lovelace",
+          email: "ada@example.com",
+          roles: ["Owner"],
+        }}
         signOutAction={async () => {}}
       />
     );

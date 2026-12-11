@@ -16,7 +16,12 @@ describe("server/log", () => {
   it("writes JSON lines with the app name and level", () => {
     const { log, lines } = capture();
     log.info({ requestId: "r1", adminId: "a1" }, "hello");
-    expect(lines[0]).toMatchObject({ app: "klecx-backoffice", level: "info", msg: "hello", requestId: "r1" });
+    expect(lines[0]).toMatchObject({
+      app: "klecx-backoffice",
+      level: "info",
+      msg: "hello",
+      requestId: "r1",
+    });
   });
 
   it("redacts secrets and content, top level and one level down", () => {
@@ -32,22 +37,45 @@ describe("server/log", () => {
       "x"
     );
     const out = JSON.stringify(lines[0]);
-    for (const leaked of ["hunter2", "eyJ", "private words", "s=1", "{...}", "123456"]) {
+    for (const leaked of [
+      "hunter2",
+      "eyJ",
+      "private words",
+      "s=1",
+      "{...}",
+      "123456",
+    ]) {
       expect(out).not.toContain(leaked);
     }
-    expect(lines[0]).toMatchObject({ password: "[redacted]", req: { cookie: "[redacted]" } });
+    expect(lines[0]).toMatchObject({
+      password: "[redacted]",
+      req: { cookie: "[redacted]" },
+    });
   });
 
   it("masks emails", () => {
     const { log, lines } = capture();
-    log.info({ email: "ada@example.com", admin: { email: "bo@vyraxity.com" } }, "x");
-    expect(lines[0]).toMatchObject({ email: "a***@example.com", admin: { email: "b***@vyraxity.com" } });
+    log.info(
+      { email: "ada@example.com", admin: { email: "bo@vyraxity.com" } },
+      "x"
+    );
+    expect(lines[0]).toMatchObject({
+      email: "a***@example.com",
+      admin: { email: "b***@vyraxity.com" },
+    });
     expect(maskEmailForLog(42)).toBe("[redacted]");
   });
 
   it("reduces errors to name, code and a short message", () => {
-    const err = Object.assign(new Error("x".repeat(500)), { code: "P2002", meta: { secret: 1 } });
-    expect(errInfo(err)).toEqual({ name: "Error", code: "P2002", message: "x".repeat(300) });
+    const err = Object.assign(new Error("x".repeat(500)), {
+      code: "P2002",
+      meta: { secret: 1 },
+    });
+    expect(errInfo(err)).toEqual({
+      name: "Error",
+      code: "P2002",
+      message: "x".repeat(300),
+    });
     expect(errInfo("boom")).toEqual({ name: "string_error" });
     const { log, lines } = capture();
     log.error({ err }, "failed");

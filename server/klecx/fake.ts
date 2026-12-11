@@ -64,6 +64,30 @@ type FakeState = {
   hangs: number;
   meta: KlecxMeta | null;
   requests: RecordedRequest[];
+  /** Step 3.4: a month's cost summary numbers (yyyy-mm → fields of `current`), zero otherwise. */
+  costMonths: Map<string, Partial<FakeCostPeriod>>;
+  /** Step 3.4: stored bytes captured per day (yyyy-mm-dd). */
+  storedBytes: Map<string, number>;
+};
+
+/** The numeric fields of Klecx's `/costs/summary` period (Step 3.2). */
+export type FakeCostPeriod = {
+  calls: number;
+  failedCalls: number;
+  searches: number;
+  searchQueries: number;
+  providerCostMicroUsd: number;
+  creditsCharged: number;
+  listValueMicroUsd: number;
+  realizedValueMicroUsd: number;
+  grossRevenueMicroUsd: number;
+  taxMicroUsd: number;
+  refundsMicroUsd: number;
+  providerFeeMicroUsd: number | null;
+  paymentCount: number;
+  refundCount: number;
+  disputeCount: number;
+  breakageMicroUsd: number;
 };
 
 function freshState(): FakeState {
@@ -79,6 +103,66 @@ function freshState(): FakeState {
     hangs: 0,
     meta: null,
     requests: [],
+    costMonths: new Map(),
+    storedBytes: new Map(),
+  };
+}
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function fakeRange(query: URLSearchParams) {
+  const from = query.get("from") ?? "";
+  const to = query.get("to") ?? "";
+  if (!DAY_RE.test(from) || !DAY_RE.test(to) || from > to) return null;
+  const days =
+    Math.round(
+      (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) /
+        86_400_000
+    ) + 1;
+  return days > 366 ? null : { from, to, days };
+}
+
+/** The summary of a range: the fake keeps numbers per month and answers a month's range with them. */
+function fakeCostPeriod(range: { from: string; to: string; days: number }) {
+  const set =
+    range.from.slice(0, 7) === range.to.slice(0, 7)
+      ? (state.costMonths.get(range.from.slice(0, 7)) ?? {})
+      : {};
+  const p: FakeCostPeriod = {
+    calls: 0,
+    failedCalls: 0,
+    searches: 0,
+    searchQueries: 0,
+    providerCostMicroUsd: 0,
+    creditsCharged: 0,
+    listValueMicroUsd: 0,
+    realizedValueMicroUsd: 0,
+    grossRevenueMicroUsd: 0,
+    taxMicroUsd: 0,
+    refundsMicroUsd: 0,
+    providerFeeMicroUsd: null,
+    paymentCount: 0,
+    refundCount: 0,
+    disputeCount: 0,
+    breakageMicroUsd: 0,
+    ...set,
+  };
+  const net = p.grossRevenueMicroUsd - p.refundsMicroUsd;
+  const margin = p.realizedValueMicroUsd - p.providerCostMicroUsd;
+  return {
+    ...range,
+    ...p,
+    inputTokens: 0,
+    outputTokens: 0,
+    thoughtTokens: 0,
+    audioInputTokens: 0,
+    audioSeconds: 0,
+    images: 0,
+    marginMicroUsd: margin,
+    marginPct: null,
+    listMarginMicroUsd: p.listValueMicroUsd - p.providerCostMicroUsd,
+    listMarginPct: null,
+    netRevenueBeforeFeesMicroUsd: net,
   };
 }
 
@@ -123,6 +207,56 @@ const featureBody = z.object({
 
 /** `"<METHOD> <pattern>"` → behaviour. */
 const FAKE_ROUTES: Record<string, FakeHandler> = {
+  "GET /api/v1/admin/costs/summary": ({ query }) => {
+    const range = fakeRange(query);
+    if (!range) return fail(400, "validation_error", "Invalid range");
+    return ok({
+      range,
+      current: fakeCostPeriod(range),
+      previous: fakeCostPeriod(range),
+      searches: {
+        month: range.to.slice(0, 7),
+        monthToDateRequests: 0,
+        monthToDateQueries: 0,
+        freeRequestsPerMonth: 5000,
+        freeRequestsRemaining: 5000,
+        today: range.to,
+        todayRequests: 0,
+        dailyRequestCap: 1500,
+      },
+    });
+  },
+
+  "GET /api/v1/admin/usage/snapshot": ({ query }) => {
+    const range = fakeRange(query);
+    if (!range) return fail(400, "validation_error", "Invalid range");
+    const days = [...state.storedBytes]
+      .filter(([d]) => d >= range.from && d <= range.to)
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([day, totalBytes]) => ({
+        day,
+        captured: true,
+        storage: {
+          attachmentBytes: totalBytes,
+          attachmentCount: 0,
+          speechCacheBytes: 0,
+          speechCacheEntries: 0,
+          speechCacheSeconds: 0,
+          exportBytes: 0,
+          supportScreenshotBytes: 0,
+          totalBytes,
+        },
+        emails: { total: 0, notification: 0, authAndTransactional: 0 },
+        accounts: {
+          active: 0,
+          payingTotal: 0,
+          payingByPlan: null,
+          payingByPlanInterval: null,
+        },
+      }));
+    return ok({ range, latest: days[days.length - 1] ?? null, days });
+  },
+
   "GET /api/v1/admin/meta": ({ meta, audience }) =>
     ok({ ...meta, environment: audience, version: "fake" }),
 
@@ -170,6 +304,14 @@ export const fakeKlecx = {
   /** Serve another `meta` (null = the recorded one). */
   setMeta(meta: KlecxMeta | null) {
     state.meta = meta;
+  },
+  /** Step 3.4: the numbers `/costs/summary` answers for a month's range (other fields 0). */
+  setCostMonth(month: string, values: Partial<FakeCostPeriod>) {
+    state.costMonths.set(month, values);
+  },
+  /** Step 3.4: Klecx's stored bytes on a day (`/usage/snapshot`). */
+  setStoredBytes(day: string, totalBytes: number) {
+    state.storedBytes.set(day, totalBytes);
   },
   get requests(): readonly RecordedRequest[] {
     return state.requests;
