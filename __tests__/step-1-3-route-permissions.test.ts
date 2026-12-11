@@ -23,6 +23,7 @@ import {
   cancelOwnershipOffer,
   offerOwnership,
 } from "@/server/services/ownership";
+import { setFeatureSwitch } from "@/server/services/features";
 import { GET as exportAudit } from "@/app/api/audit/export/route";
 
 /**
@@ -251,6 +252,16 @@ const WRITES: [
     "cancelOwnershipOffer",
     "ownership.transfer",
     (a) => cancelOwnershipOffer(a, "00000000-0000-7000-8000-000000000000"),
+  ],
+  [
+    "setFeatureSwitch",
+    "features.manage",
+    (a) =>
+      setFeatureSwitch(a, {
+        key: "webSearch",
+        enabled: false,
+        reason: "testing permission check",
+      }),
   ],
 ];
 

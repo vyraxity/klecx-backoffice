@@ -56,9 +56,9 @@ export async function makeActor(
 /** An admin with these roles, and an actor for them. */
 export async function staff(
   roleKeys: string[],
-  opts: { stepUp?: boolean; email?: string } = {}
+  opts: { stepUp?: boolean; email?: string; name?: string } = {}
 ) {
-  const admin = await makeAdmin({ roleKeys, email: opts.email });
+  const admin = await makeAdmin({ roleKeys, email: opts.email, name: opts.name });
   return { admin, actor: await makeActor(admin.id, opts) };
 }
 

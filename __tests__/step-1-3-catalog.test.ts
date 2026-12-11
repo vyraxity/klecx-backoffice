@@ -227,6 +227,7 @@ describe("navigation", () => {
       "Monthly P&L",
       "Vendors & invoices",
       "Cost settings",
+      "Feature switches",
       "Approvals",
       "Admins",
       "Roles",
@@ -237,9 +238,17 @@ describe("navigation", () => {
     expect(labels(A3_ROLES.operations!.permissions)).not.toContain(
       "Connection"
     );
+    // Step 6.1: Operations → Feature switches needs features.read.
+    expect(labels(A3_ROLES.operations!.permissions)).toContain(
+      "Feature switches"
+    );
+    expect(labels(A3_ROLES.finance!.permissions)).not.toContain(
+      "Feature switches"
+    );
     expect(labels(A3_ROLES.support!.permissions)).toEqual([
       "Overview",
       "People",
+      "Feature switches",
       "Approvals",
     ]);
     expect(labels([])).toEqual(["Overview", "Approvals"]);

@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "vyraxity/klecx step/bo-4-1-user-lookup (ADMIN_ROUTES, 2026-12-11), with the Step 3.2 cost routes from dev @ 7bd660c",
+  "recordedFrom": "vyraxity/klecx step/bo-6-1-feature-history (ADMIN_ROUTES, 2026-12-11; includes Step 4.1 and the Step 3.2 cost routes)",
   "meta": {
     "environment": "klecx-local",
     "version": null,
@@ -102,6 +102,11 @@
       {
         "method": "GET",
         "path": "/api/v1/admin/features",
+        "permission": "features.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/features/history",
         "permission": "features.read"
       },
       {

@@ -84,6 +84,17 @@ describe("<ConsoleShell>", () => {
         ).toBeNull();
       }
 
+      if (role.permissions.includes("features.read")) {
+        expect(
+          within(sidebar).getByRole("link", { name: "Feature switches" })
+        ).toBeInTheDocument();
+      } else {
+        expect(
+          within(sidebar).queryByRole("link", { name: "Feature switches" })
+        ).toBeNull();
+        expect(within(sidebar).queryByText("Operations")).toBeNull();
+      }
+
       const perms = new Set<string>(role.permissions);
       if (perms.has("costs.read")) {
         expect(
@@ -120,7 +131,6 @@ describe("<ConsoleShell>", () => {
       for (const emptyGroup of [
         "Support",
         "Billing",
-        "Operations",
       ]) {
         expect(within(sidebar).queryByText(emptyGroup)).toBeNull();
       }

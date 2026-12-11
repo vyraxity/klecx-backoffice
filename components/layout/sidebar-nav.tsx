@@ -17,6 +17,7 @@ import {
   ScrollText,
   SlidersHorizontal,
   Shield,
+  ToggleLeft,
   Trophy,
   Users,
   type LucideIcon,
@@ -41,6 +42,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   plug: Plug,
   receipt: Receipt,
   sliders: SlidersHorizontal,
+  "toggle-left": ToggleLeft,
 };
 
 export function isNavItemActive(

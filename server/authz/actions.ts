@@ -5,6 +5,7 @@ import {
   type Actor,
   type RefusalCode,
 } from "@/server/authz/permissions";
+import { KlecxError } from "@/server/klecx/client";
 import { errInfo, log } from "@/server/log";
 
 /**
@@ -29,6 +30,22 @@ export async function runAdminAction<T>(
   } catch (err) {
     if (err instanceof Refused)
       return { ok: false, error: err.code, message: err.message };
+    if (err instanceof KlecxError) {
+      log.warn(
+        {
+          adminId: actor.id,
+          requestId: err.requestId,
+          klecxStatus: err.status,
+          klecxCode: err.code,
+        },
+        "admin_action_klecx_error"
+      );
+      return {
+        ok: false,
+        error: "unexpected",
+        message: `${err.message} (request ${err.requestId})`,
+      };
+    }
     log.error(
       { err: errInfo(err), adminId: actor.id, requestId: actor.requestId },
       "admin_action_failed"

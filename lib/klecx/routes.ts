@@ -89,6 +89,11 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     permission: "features.read",
   },
   {
+    method: "GET",
+    path: "/api/v1/admin/features/history",
+    permission: "features.read",
+  },
+  {
     method: "PUT",
     path: "/api/v1/admin/features/:key",
     permission: "features.manage",
