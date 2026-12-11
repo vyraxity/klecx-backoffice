@@ -5,9 +5,13 @@ import {
   APPROVAL_KIND_LABELS,
   listApprovals,
 } from "@/server/services/approvals";
-import { PageTitle, StatusPill } from "@/components/admin/page-header";
+import {
+  DateTime,
+  EmptyState,
+  PageHeader,
+  StatusBadge,
+} from "@/components/shared";
 import { DecideApproval } from "@/components/admin/decide-approval";
-import { formatUtc } from "@/lib/format/date";
 
 export const metadata: Metadata = { title: "Approvals" };
 
@@ -18,10 +22,10 @@ const VIEWS = [
 ] as const;
 
 const STATUS_TONE = {
-  PENDING: "warn",
-  APPROVED: "good",
-  EXECUTED: "good",
-  REFUSED: "bad",
+  PENDING: "warning",
+  APPROVED: "success",
+  EXECUTED: "success",
+  REFUSED: "danger",
   EXPIRED: "neutral",
 } as const;
 
@@ -41,8 +45,8 @@ export default async function ApprovalsPage({
   const items = await listApprovals(access, view);
 
   return (
-    <div className="mx-auto max-w-5xl p-4 sm:p-6">
-      <PageTitle
+    <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
         title="Approvals"
         description="Some actions need a second person: credit adjustments above the requester's limit (always above 5,000 credits) and revealing a person's sign-in IP addresses. Nobody decides their own request. Unanswered requests expire after 24 hours."
       />
@@ -62,11 +66,18 @@ export default async function ApprovalsPage({
         ))}
       </nav>
       {items.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
-          {view === "pending"
-            ? "Nothing is waiting for your decision."
-            : "No requests."}
-        </p>
+        <EmptyState
+          title={
+            view === "pending"
+              ? "Nothing is waiting for your decision"
+              : "No requests"
+          }
+          description={
+            view === "pending"
+              ? "When another staff member requests an approval you can decide, it will appear here."
+              : undefined
+          }
+        />
       ) : (
         <ul className="flex flex-col gap-3">
           {items.map((r) => (
@@ -75,9 +86,9 @@ export default async function ApprovalsPage({
                 <span className="font-medium">
                   {APPROVAL_KIND_LABELS[r.kind]}
                 </span>
-                <StatusPill tone={STATUS_TONE[r.status]}>
+                <StatusBadge tone={STATUS_TONE[r.status]} dot>
                   {r.status.toLowerCase()}
-                </StatusPill>
+                </StatusBadge>
               </div>
               <dl className="mt-2 grid grid-cols-1 gap-x-6 gap-y-1 sm:grid-cols-2">
                 <div>
@@ -104,7 +115,9 @@ export default async function ApprovalsPage({
                 </div>
                 <div>
                   <dt className="text-muted-foreground inline">Asked: </dt>
-                  <dd className="inline">{formatUtc(r.createdAt)}</dd>
+                  <dd className="inline">
+                    <DateTime value={r.createdAt} />
+                  </dd>
                 </div>
                 <div className="sm:col-span-2">
                   <dt className="text-muted-foreground inline">Reason: </dt>
@@ -113,7 +126,9 @@ export default async function ApprovalsPage({
                 {r.status === "PENDING" ? (
                   <div>
                     <dt className="text-muted-foreground inline">Expires: </dt>
-                    <dd className="inline">{formatUtc(r.expiresAt)}</dd>
+                    <dd className="inline">
+                      <DateTime value={r.expiresAt} />
+                    </dd>
                   </div>
                 ) : null}
                 {r.decider ? (
@@ -122,7 +137,7 @@ export default async function ApprovalsPage({
                       Decided by:{" "}
                     </dt>
                     <dd className="inline">
-                      {r.decider.name}, {formatUtc(r.decidedAt)}
+                      {r.decider.name}, <DateTime value={r.decidedAt} />
                       {r.decisionNote ? ` — ${r.decisionNote}` : ""}
                     </dd>
                   </div>
@@ -134,13 +149,17 @@ export default async function ApprovalsPage({
                         ? "Visible until: "
                         : "Can run until: "}
                     </dt>
-                    <dd className="inline">{formatUtc(r.validUntil)}</dd>
+                    <dd className="inline">
+                      <DateTime value={r.validUntil} />
+                    </dd>
                   </div>
                 ) : null}
                 {r.executedAt ? (
                   <div>
                     <dt className="text-muted-foreground inline">Ran: </dt>
-                    <dd className="inline">{formatUtc(r.executedAt)}</dd>
+                    <dd className="inline">
+                      <DateTime value={r.executedAt} />
+                    </dd>
                   </div>
                 ) : null}
               </dl>

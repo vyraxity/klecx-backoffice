@@ -16,6 +16,7 @@ export const ROUTE_PERMISSIONS: Record<
 > = {
   // Pages (app/(console)/…/page.tsx), by URL.
   "/": null,
+  "/account": null,
   "/forbidden": null,
   "/admins": "admins.read",
   "/admins/invite": "admins.manage",
@@ -26,6 +27,7 @@ export const ROUTE_PERMISSIONS: Record<
   "/audit": "admins.read",
   // Every signed-in admin sees their own requests; deciding needs approvals.decide (checked by the service).
   "/approvals": null,
+  "/admin/connection": "settings.manage",
   // API routes (app/api/…/route.ts).
   "/api/audit/export": "admins.read",
 };

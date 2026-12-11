@@ -1,0 +1,108 @@
+import type { Permission } from "@/lib/permissions/catalog";
+
+/**
+ * The Klecx admin routes this backoffice calls, with the permission each one
+ * needs (guide A2, Step 2.2). It mirrors Klecx's `server/admin/routes.ts`.
+ *
+ * - The Klecx client (`server/klecx/client.ts`) only calls a route listed here,
+ *   and refuses it **before sending** when the admin lacks its permission
+ *   (Klecx checks again: defence in depth).
+ * - The contract check (`lib/klecx/contract.ts`: the connection page and
+ *   `__tests__/klecx-contract.test.ts`) fails when Klecx doesn't serve one of
+ *   these routes with the same permission.
+ *
+ * A step that starts using a new Klecx route adds it here (after Klecx's PR).
+ * `permission: null` = any valid token.
+ */
+export type KlecxMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+
+export type KlecxRoute = {
+  method: KlecxMethod;
+  /** The URL pattern, `:name` for a path parameter (as Klecx's `meta` lists it). */
+  path: string;
+  permission: Permission | null;
+};
+
+export const KLECX_ROUTES: readonly KlecxRoute[] = [
+  { method: "GET", path: "/api/v1/admin/meta", permission: null },
+  {
+    method: "POST",
+    path: "/api/v1/admin/users/:id/suspend",
+    permission: "users.moderate",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/users/:id/unsuspend",
+    permission: "users.moderate",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/users/:id/freeze-credits",
+    permission: "users.moderate",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/users/:id/unfreeze-credits",
+    permission: "users.moderate",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/users/:id/reset-two-factor",
+    permission: "users.security",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/users/:id/purge-deleted",
+    permission: "users.erase",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/users/:id/reset-username-limit",
+    permission: "users.profile",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/features",
+    permission: "features.read",
+  },
+  {
+    method: "PUT",
+    path: "/api/v1/admin/features/:key",
+    permission: "features.manage",
+  },
+  { method: "GET", path: "/api/v1/admin/alerts", permission: "alerts.read" },
+  {
+    method: "POST",
+    path: "/api/v1/admin/alerts/run",
+    permission: "alerts.manage",
+  },
+  { method: "GET", path: "/api/v1/admin/metrics", permission: "metrics.read" },
+  {
+    method: "POST",
+    path: "/api/v1/admin/monitoring/test-error",
+    permission: "alerts.manage",
+  },
+];
+
+/** `/api/v1/admin/users/:id/suspend` → a RegExp matching one concrete path. */
+export function patternToRegExp(pattern: string): RegExp {
+  const escaped = pattern
+    .split("/")
+    .map((seg) =>
+      seg.startsWith(":")
+        ? "([^/]+)"
+        : seg.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    )
+    .join("/");
+  return new RegExp(`^${escaped}$`);
+}
+
+/** The listed route a concrete request (path without the query) belongs to, if any. */
+export function findKlecxRoute(
+  method: string,
+  pathname: string
+): KlecxRoute | undefined {
+  return KLECX_ROUTES.find(
+    (r) => r.method === method && patternToRegExp(r.path).test(pathname)
+  );
+}
