@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requirePermission } from "@/server/authz/permissions";
 import { listAuditLog, parseAuditFilters } from "@/server/services/audit-log";
 import { listAdmins } from "@/server/services/admins";
-import { PageTitle } from "@/components/admin/page-header";
+import { PageHeader } from "@/components/shared";
 import { AuditTable } from "@/components/admin/audit-table";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -32,10 +32,10 @@ export default async function AuditPage({
   if (nextCursor) nextQuery.set("cursor", nextCursor);
 
   return (
-    <div className="mx-auto max-w-7xl p-4 sm:p-6">
-      <PageTitle
+    <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
         title="Audit log"
-        description="Every change made in the backoffice, and every refused attempt. Rows are never edited or deleted. Times in UTC."
+        description="Every change made in the backoffice, and every refused attempt. Rows are never edited or deleted. Hover any timestamp for UTC."
         actions={
           <a
             href={`/api/audit/export?${query.toString()}`}
@@ -47,7 +47,7 @@ export default async function AuditPage({
       />
       <form
         method="get"
-        className="mb-6 grid grid-cols-2 items-end gap-3 sm:grid-cols-3 lg:grid-cols-6"
+        className="bg-card mb-6 grid grid-cols-1 items-end gap-3 rounded-lg border p-3 sm:grid-cols-2 sm:p-4 lg:grid-cols-6"
       >
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="f-admin">Admin</Label>
@@ -110,10 +110,12 @@ export default async function AuditPage({
           />
         </div>
         <div className="col-span-full flex gap-2">
-          <Button type="submit">Filter</Button>
+          <Button type="submit" size="sm">
+            Filter
+          </Button>
           <Link
             href="/audit"
-            className="inline-flex h-10 items-center px-2 text-sm underline underline-offset-4"
+            className="inline-flex h-8 items-center px-2 text-sm underline underline-offset-4"
           >
             Clear
           </Link>

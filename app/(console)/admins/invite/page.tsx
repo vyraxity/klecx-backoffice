@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { requirePermission } from "@/server/authz/permissions";
 import { canGrant, listRoles } from "@/server/services/roles";
-import { PageTitle } from "@/components/admin/page-header";
+import { PageHeader } from "@/components/shared";
 import { InviteForm } from "@/components/admin/invite-form";
 import { OWNER_ROLE_KEY } from "@/lib/permissions/catalog";
 
@@ -18,8 +18,12 @@ export default async function InviteAdminPage() {
       grantable: canGrant(access, r),
     }));
   return (
-    <div className="mx-auto max-w-6xl p-4 sm:p-6">
-      <PageTitle
+    <div className="mx-auto w-full max-w-5xl px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        breadcrumbs={[
+          { label: "Admins", href: "/admins" },
+          { label: "Invite" },
+        ]}
         title="Invite an admin"
         description="They get an email with a link (valid 48 hours, works once) to set a name and password, then two-factor sign-in. Their roles apply once they accept."
       />

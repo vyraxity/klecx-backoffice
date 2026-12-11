@@ -3,7 +3,7 @@ import Link from "next/link";
 import { requirePermission } from "@/server/authz/permissions";
 import { listAdmins } from "@/server/services/admins";
 import { pendingOwnershipTransfer } from "@/server/services/ownership";
-import { PageTitle, StatusPill } from "@/components/admin/page-header";
+import { DateTime, PageHeader, StatusBadge } from "@/components/shared";
 import { OwnershipOfferBanner } from "@/components/admin/ownership-offer-banner";
 import { Can } from "@/components/permissions/can";
 import { formatUtc } from "@/lib/format/date";
@@ -11,9 +11,9 @@ import { formatUtc } from "@/lib/format/date";
 export const metadata: Metadata = { title: "Admins" };
 
 const STATUS_TONE = {
-  ACTIVE: "good",
-  INVITED: "warn",
-  DISABLED: "bad",
+  ACTIVE: "success",
+  INVITED: "warning",
+  DISABLED: "danger",
 } as const;
 
 /** Staff accounts (guide Step 1.3): `admins.read` to see, `admins.manage` to change. */
@@ -24,8 +24,8 @@ export default async function AdminsPage() {
     pendingOwnershipTransfer(),
   ]);
   return (
-    <div className="mx-auto max-w-6xl p-4 sm:p-6">
-      <PageTitle
+    <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
         title="Admins"
         description="Staff accounts of the backoffice. Accounts are never deleted: disable them instead."
         actions={
@@ -55,20 +55,33 @@ export default async function AdminsPage() {
         />
       ) : null}
       <div className="bg-card overflow-x-auto rounded-lg border">
-        <table className="w-full text-sm">
-          <thead className="text-muted-foreground border-b text-start">
+        <table className="w-full border-collapse text-sm">
+          <thead className="text-muted-foreground bg-muted/40 border-b text-start">
             <tr>
-              <th className="px-3 py-2 text-start font-medium">Name</th>
-              <th className="px-3 py-2 text-start font-medium">Roles</th>
-              <th className="px-3 py-2 text-start font-medium">Status</th>
-              <th className="px-3 py-2 text-start font-medium">Two-factor</th>
-              <th className="px-3 py-2 text-start font-medium">Last sign-in</th>
+              <th scope="col" className="px-3 py-2.5 text-start text-xs font-medium">
+                Name
+              </th>
+              <th scope="col" className="px-3 py-2.5 text-start text-xs font-medium">
+                Roles
+              </th>
+              <th scope="col" className="px-3 py-2.5 text-start text-xs font-medium">
+                Status
+              </th>
+              <th scope="col" className="px-3 py-2.5 text-start text-xs font-medium">
+                Two-factor
+              </th>
+              <th scope="col" className="px-3 py-2.5 text-start text-xs font-medium">
+                Last sign-in
+              </th>
             </tr>
           </thead>
           <tbody>
             {admins.map((a) => (
-              <tr key={a.id} className="border-b last:border-0">
-                <td className="px-3 py-2">
+              <tr
+                key={a.id}
+                className="hover:bg-muted/30 border-b transition-colors last:border-0"
+              >
+                <td className="px-3 py-2.5">
                   <Link
                     href={`/admins/${a.id}`}
                     className="font-medium underline-offset-4 hover:underline"
@@ -84,31 +97,33 @@ export default async function AdminsPage() {
                     <div className="text-muted-foreground text-xs">You</div>
                   ) : null}
                 </td>
-                <td className="px-3 py-2">
+                <td className="px-3 py-2.5">
                   {a.roles.map((r) => r.name).join(", ") || "—"}
                 </td>
-                <td className="px-3 py-2">
-                  <StatusPill tone={STATUS_TONE[a.status]}>
+                <td className="px-3 py-2.5">
+                  <StatusBadge tone={STATUS_TONE[a.status]} dot>
                     {a.status.toLowerCase()}
-                  </StatusPill>
+                  </StatusBadge>
                   {a.invitation.state === "pending" ? (
-                    <div className="text-muted-foreground text-xs">
-                      until {formatUtc(a.invitation.expiresAt)}
+                    <div className="text-muted-foreground mt-0.5 text-xs">
+                      until <DateTime value={a.invitation.expiresAt} />
                     </div>
                   ) : a.invitation.state === "expired" ? (
-                    <div className="text-warning text-xs">
+                    <div className="text-warning mt-0.5 text-xs">
                       invitation expired
                     </div>
                   ) : a.status === "INVITED" ? (
-                    <div className="text-muted-foreground text-xs">
+                    <div className="text-muted-foreground mt-0.5 text-xs">
                       invitation revoked
                     </div>
                   ) : null}
                 </td>
-                <td className="px-3 py-2">
+                <td className="px-3 py-2.5">
                   {a.twoFactorEnabled ? "On" : "Not set up"}
                 </td>
-                <td className="px-3 py-2">{formatUtc(a.lastSignInAt)}</td>
+                <td className="px-3 py-2.5 whitespace-nowrap">
+                  <DateTime value={a.lastSignInAt} />
+                </td>
               </tr>
             ))}
           </tbody>

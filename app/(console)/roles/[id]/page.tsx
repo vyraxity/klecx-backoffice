@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { hasPermission, requirePermission } from "@/server/authz/permissions";
 import { canGrant, getRole } from "@/server/services/roles";
 import { listAdmins } from "@/server/services/admins";
-import { PageTitle, StatusPill } from "@/components/admin/page-header";
+import { Credits, PageHeader, StatusBadge } from "@/components/shared";
 import { RoleForm } from "@/components/admin/role-form";
 import { PERMISSION_AREAS, PERMISSIONS } from "@/lib/permissions/catalog";
 
@@ -29,23 +29,23 @@ export default async function RolePage({
   const has = new Set<string>(role.permissions);
 
   return (
-    <div className="mx-auto max-w-6xl p-4 sm:p-6">
-      <Link
-        href="/roles"
-        className="text-muted-foreground text-sm underline-offset-4 hover:underline"
-      >
-        ← Roles
-      </Link>
-      <PageTitle
+    <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        breadcrumbs={[
+          { label: "Roles", href: "/roles" },
+          { label: role.name },
+        ]}
         title={role.name}
         description={role.description || undefined}
+        badge={
+          role.builtIn ? (
+            <StatusBadge>built-in</StatusBadge>
+          ) : (
+            <StatusBadge tone="success">custom</StatusBadge>
+          )
+        }
       />
       <p className="mb-6 text-sm">
-        {role.builtIn ? (
-          <StatusPill>built-in</StatusPill>
-        ) : (
-          <StatusPill tone="good">custom</StatusPill>
-        )}{" "}
         <code className="text-muted-foreground text-xs">{role.key}</code>
       </p>
 
@@ -75,13 +75,18 @@ export default async function RolePage({
           ) : null}
           <p className="mb-4 text-sm">
             Credit adjustments without approval:{" "}
-            {role.creditAdjustLimit === null
-              ? "none"
-              : `${role.creditAdjustLimit.toLocaleString("en")} per adjustment${
-                  role.creditAdjustDailyLimit !== null
-                    ? `, ${role.creditAdjustDailyLimit.toLocaleString("en")} per day`
-                    : ""
-                }`}
+            {role.creditAdjustLimit === null ? (
+              "none"
+            ) : (
+              <>
+                <Credits amount={role.creditAdjustLimit} /> per adjustment
+                {role.creditAdjustDailyLimit !== null ? (
+                  <>
+                    , <Credits amount={role.creditAdjustDailyLimit} /> per day
+                  </>
+                ) : null}
+              </>
+            )}
           </p>
           <div className="grid gap-4 sm:grid-cols-2">
             {PERMISSION_AREAS.map((area) => {
@@ -113,7 +118,7 @@ export default async function RolePage({
         </>
       )}
 
-      <h2 className="mt-8 mb-2 font-semibold">Held by</h2>
+      <h2 className="mt-8 mb-2 text-sm font-semibold">Held by</h2>
       {holders.length === 0 ? (
         <p className="text-muted-foreground text-sm">Nobody.</p>
       ) : (

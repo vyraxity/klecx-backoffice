@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   getAdminAccess,
@@ -9,10 +8,14 @@ import {
 import { listAdmins } from "@/server/services/admins";
 import { canGrant, listRoles } from "@/server/services/roles";
 import { listAuditLog } from "@/server/services/audit-log";
-import { PageTitle, StatusPill } from "@/components/admin/page-header";
+import {
+  DateTime,
+  KeyValue,
+  PageHeader,
+  StatusBadge,
+} from "@/components/shared";
 import { AdminManagePanel } from "@/components/admin/admin-manage-panel";
 import { AuditTable } from "@/components/admin/audit-table";
-import { formatUtc } from "@/lib/format/date";
 import { includesAll, OWNER_ROLE_KEY } from "@/lib/permissions/catalog";
 
 export const metadata: Metadata = { title: "Admin" };
@@ -53,80 +56,76 @@ export default async function AdminPage({
   const label = target.name || target.email;
 
   return (
-    <div className="mx-auto max-w-6xl p-4 sm:p-6">
-      <Link
-        href="/admins"
-        className="text-muted-foreground text-sm underline-offset-4 hover:underline"
-      >
-        ← Admins
-      </Link>
-      <PageTitle
+    <div className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      <PageHeader
+        breadcrumbs={[{ label: "Admins", href: "/admins" }, { label }]}
         title={label}
         description={target.name ? target.email : undefined}
+        badge={
+          <StatusBadge
+            tone={
+              target.status === "ACTIVE"
+                ? "success"
+                : target.status === "DISABLED"
+                  ? "danger"
+                  : "warning"
+            }
+            dot
+          >
+            {target.status.toLowerCase()}
+          </StatusBadge>
+        }
       />
-      <dl className="mb-6 grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-4">
-        <div>
-          <dt className="text-muted-foreground">Status</dt>
-          <dd>
-            <StatusPill
-              tone={
-                target.status === "ACTIVE"
-                  ? "good"
-                  : target.status === "DISABLED"
-                    ? "bad"
-                    : "warn"
-              }
-            >
-              {target.status.toLowerCase()}
-            </StatusPill>
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Roles</dt>
-          <dd>{target.roles.map((r) => r.name).join(", ") || "—"}</dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Two-factor</dt>
-          <dd>{target.twoFactorEnabled ? "On" : "Not set up"}</dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Active sessions</dt>
-          <dd>{target.activeSessions}</dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Last sign-in</dt>
-          <dd>{formatUtc(target.lastSignInAt)}</dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">Added</dt>
-          <dd>{formatUtc(target.createdAt)}</dd>
-        </div>
-        {target.invitation.state !== "none" ? (
-          <div>
-            <dt className="text-muted-foreground">
-              {target.invitation.state === "expired"
+
+      <KeyValue
+        className="mb-6"
+        columns={4}
+        items={[
+          {
+            label: "Roles",
+            value: target.roles.map((r) => r.name).join(", ") || "—",
+          },
+          {
+            label: "Two-factor",
+            value: target.twoFactorEnabled ? "On" : "Not set up",
+          },
+          {
+            label: "Active sessions",
+            value: target.activeSessions,
+          },
+          {
+            label: "Permissions",
+            value: targetAccess.permissions.size,
+          },
+          {
+            label: "Last sign-in",
+            value: <DateTime value={target.lastSignInAt} />,
+          },
+          {
+            label: "Added",
+            value: <DateTime value={target.createdAt} />,
+          },
+          {
+            label:
+              target.invitation.state === "expired"
                 ? "Invitation expired"
-                : "Invitation expires"}
-            </dt>
-            <dd>{formatUtc(target.invitation.expiresAt)}</dd>
-          </div>
-        ) : target.status === "INVITED" ? (
-          <div>
-            <dt className="text-muted-foreground">Invitation</dt>
-            <dd>Revoked</dd>
-          </div>
-        ) : null}
-        {target.disabledAt ? (
-          <div>
-            <dt className="text-muted-foreground">Disabled</dt>
-            <dd>{formatUtc(target.disabledAt)}</dd>
-          </div>
-        ) : null}
-        <div>
-          <dt className="text-muted-foreground">Permissions</dt>
-          <dd>{targetAccess.permissions.size}</dd>
-        </div>
-      </dl>
+                : "Invitation expires",
+            value: <DateTime value={target.invitation.expiresAt} />,
+            hidden: target.invitation.state === "none",
+          },
+          {
+            label: "Invitation",
+            value: "Revoked",
+            hidden:
+              target.invitation.state !== "none" || target.status !== "INVITED",
+          },
+          {
+            label: "Disabled",
+            value: <DateTime value={target.disabledAt} />,
+            hidden: !target.disabledAt,
+          },
+        ]}
+      />
 
       {hasPermission(access, "admins.manage") && !canManage ? (
         <p className="bg-muted mb-6 rounded-lg border p-3 text-sm">
@@ -152,9 +151,13 @@ export default async function AdminPage({
         canOfferOwnership={canOfferOwnership}
       />
 
-      <h2 className="mt-8 mb-2 font-semibold">Changes to this account</h2>
+      <h2 className="mt-8 mb-3 text-sm font-semibold">
+        Changes to this account
+      </h2>
       <AuditTable rows={about.rows} />
-      <h2 className="mt-8 mb-2 font-semibold">Recent actions by {label}</h2>
+      <h2 className="mt-8 mb-3 text-sm font-semibold">
+        Recent actions by {label}
+      </h2>
       <AuditTable rows={by.rows} />
     </div>
   );

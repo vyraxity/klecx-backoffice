@@ -1,27 +1,18 @@
-/** A plain page title until Step 1.4's `PageHeader`. */
-export function PageTitle({
-  title,
-  description,
-  actions,
-}: {
-  title: string;
-  description?: string;
-  actions?: React.ReactNode;
-}) {
-  return (
-    <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-      <div>
-        <h1 className="text-2xl font-semibold">{title}</h1>
-        {description ? (
-          <p className="text-muted-foreground mt-1 max-w-2xl text-sm">
-            {description}
-          </p>
-        ) : null}
-      </div>
-      {actions}
-    </div>
-  );
-}
+import { PageHeader } from "@/components/shared/page-header";
+import { StatusBadge, type StatusTone } from "@/components/shared/status-badge";
+
+/**
+ * Compatibility wrappers for Step 1.3 screens (and parallel Step 2.2).
+ * Prefer `PageHeader` and `StatusBadge` from `@/components/shared`.
+ */
+export const PageTitle = PageHeader;
+
+const LEGACY_TONE: Record<"neutral" | "good" | "bad" | "warn", StatusTone> = {
+  neutral: "neutral",
+  good: "success",
+  bad: "danger",
+  warn: "warning",
+};
 
 export function StatusPill({
   children,
@@ -30,17 +21,5 @@ export function StatusPill({
   children: React.ReactNode;
   tone?: "neutral" | "good" | "bad" | "warn";
 }) {
-  const tones = {
-    neutral: "bg-muted text-foreground",
-    good: "bg-success/15 text-success",
-    bad: "bg-danger/15 text-danger",
-    warn: "bg-warning/15 text-warning",
-  } as const;
-  return (
-    <span
-      className={`inline-block rounded px-1.5 py-0.5 text-xs font-medium ${tones[tone]}`}
-    >
-      {children}
-    </span>
-  );
+  return <StatusBadge tone={LEGACY_TONE[tone]}>{children}</StatusBadge>;
 }
