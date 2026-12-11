@@ -290,3 +290,123 @@ model UserNote {
   @@index([klecxUserId, createdAt])
   @@map("user_notes")
 }
+
+// ── Step 3.4: vendors, cost entries, cost settings (guide A5 §4–6) ──────────
+
+enum VendorCategory {
+  ai
+  infrastructure
+  payments
+  other
+}
+
+/// A company Klecx pays (guide Step 3.4). Fixed list, seeded by the migration;
+/// the id equals the key.
+model Vendor {
+  id          String         @id
+  key         String         @unique
+  name        String
+  category    VendorCategory
+  sortOrder   Int            @default(0) @map("sort_order")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  costEntries CostEntry[]
+  budgets     VendorBudget[]
+
+  @@map("vendors")
+}
+
+enum CostEntryKind {
+  invoice
+  estimate
+  recurring
+}
+
+enum CostEntrySource {
+  /// Entered by staff on Costs → Vendors & invoices.
+  manual
+  /// Written by the daily Cloudinary usage job (one per month, updated daily).
+  cloudinary_usage
+}
+
+/// One amount owed to a vendor for a month (guide Step 3.4). A `recurring`
+/// entry repeats from `month` through `endMonth` (null = open-ended) and is
+/// replaced by that month's invoice. Removed entries keep their row
+/// (`removedAt`), so the audit log always points at something.
+model CostEntry {
+  id             String          @id @default(uuid(7))
+  vendorId       String          @map("vendor_id")
+  /// yyyy-mm (UTC).
+  month          String
+  /// yyyy-mm, recurring entries only; inclusive.
+  endMonth       String?         @map("end_month")
+  kind           CostEntryKind
+  source         CostEntrySource @default(manual)
+  amountMicroUsd BigInt          @map("amount_micro_usd")
+  /// ISO 4217 of the invoice as issued; the amount above is always USD.
+  currency       String          @default("USD")
+  /// The invoice amount in `currency` (decimal string), when it isn't USD.
+  originalAmount String?         @map("original_amount")
+  note           String?
+  createdById    String?         @map("created_by_id")
+  removedAt      DateTime?       @map("removed_at")
+  removedById    String?         @map("removed_by_id")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  updatedAt      DateTime        @updatedAt @map("updated_at")
+  vendor         Vendor          @relation(fields: [vendorId], references: [id])
+
+  @@index([vendorId, month])
+  @@index([month])
+  @@map("cost_entries")
+}
+
+/// Cost settings in force from `effectiveFrom` (yyyy-mm) until the next row
+/// (guide Step 3.4: history kept). Without a row, the code defaults apply.
+model CostSetting {
+  id                          String   @id @default(uuid(7))
+  effectiveFrom               String   @unique @map("effective_from")
+  /// Creem's percentage fee in basis points (390 = 3.90 %).
+  creemFeeBasisPoints         Int      @map("creem_fee_basis_points")
+  /// Creem's fixed fee per payment.
+  creemFeeFixedMicroUsd       BigInt   @map("creem_fee_fixed_micro_usd")
+  /// Fallback storage estimate: USD per GB-month of Klecx's stored bytes. Null = no estimate.
+  storageMicroUsdPerGb        BigInt?  @map("storage_micro_usd_per_gb")
+  /// Cloudinary usage estimate: USD per Cloudinary credit used. Null = use storage × $/GB.
+  cloudinaryMicroUsdPerCredit BigInt?  @map("cloudinary_micro_usd_per_credit")
+  createdById                 String?  @map("created_by_id")
+  createdAt                   DateTime @default(now()) @map("created_at")
+  updatedAt                   DateTime @updatedAt @map("updated_at")
+
+  @@map("cost_settings")
+}
+
+/// A vendor's monthly budget from `effectiveFrom` (yyyy-mm) on; null amount =
+/// no budget from that month. Read by Step 3.5's budget alerts.
+model VendorBudget {
+  id             String   @id @default(uuid(7))
+  vendorId       String   @map("vendor_id")
+  effectiveFrom  String   @map("effective_from")
+  amountMicroUsd BigInt?  @map("amount_micro_usd")
+  createdById    String?  @map("created_by_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+  vendor         Vendor   @relation(fields: [vendorId], references: [id])
+
+  @@unique([vendorId, effectiveFrom])
+  @@map("vendor_budgets")
+}
+
+/// What Cloudinary's Admin API usage endpoint reported on a day (the daily
+/// job, Step 3.4). Numbers only.
+model CloudinaryUsageDaily {
+  day             DateTime @id @db.Date
+  plan            String?
+  creditsUsed     Float?   @map("credits_used")
+  creditsLimit    Float?   @map("credits_limit")
+  storageBytes    BigInt?  @map("storage_bytes")
+  bandwidthBytes  BigInt?  @map("bandwidth_bytes")
+  transformations BigInt?
+  objects         BigInt?
+  fetchedAt       DateTime @default(now()) @map("fetched_at")
+
+  @@map("cloudinary_usage_daily")
+}

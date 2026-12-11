@@ -220,6 +220,9 @@ describe("navigation", () => {
     expect(labels(A3_ROLES.owner!.permissions)).toEqual([
       "Overview",
       "People",
+      "Monthly P&L",
+      "Vendors & invoices",
+      "Cost settings",
       "Approvals",
       "Admins",
       "Roles",
@@ -227,7 +230,9 @@ describe("navigation", () => {
       "Connection",
     ]);
     // Step 2.2: Admin → Connection needs settings.manage.
-    expect(labels(A3_ROLES.operations!.permissions)).not.toContain("Connection");
+    expect(labels(A3_ROLES.operations!.permissions)).not.toContain(
+      "Connection"
+    );
     expect(labels(A3_ROLES.support!.permissions)).toEqual([
       "Overview",
       "People",

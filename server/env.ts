@@ -77,6 +77,19 @@ export const envSchema = z
     KLECX_FAKE: emptyToUndefined(
       z.enum(["true", "false"]).optional()
     ).transform((v) => v === "true"),
+    // ── Scheduled jobs (Step 3.4). Vercel Cron sends `Authorization: Bearer
+    // <CRON_SECRET>`; without it every /api/cron/* call is refused. ─────────
+    CRON_SECRET: emptyToUndefined(z.string().min(16).optional()),
+    // ── Cloudinary usage (Step 3.4, optional, all three or none): a separate
+    // API key used only to read usage, never Klecx's upload credentials. ────
+    CLOUDINARY_USAGE_CLOUD_NAME: emptyToUndefined(
+      z
+        .string()
+        .regex(/^[A-Za-z0-9_-]{1,100}$/)
+        .optional()
+    ),
+    CLOUDINARY_USAGE_API_KEY: emptyToUndefined(z.string().min(5).optional()),
+    CLOUDINARY_USAGE_API_SECRET: emptyToUndefined(z.string().min(5).optional()),
   })
   .superRefine((env, ctx) => {
     // A deployed backoffice is only reached over HTTPS (HSTS, secure cookies from Step 1.2).
@@ -151,6 +164,22 @@ export const envSchema = z
           path: ["KLECX_API_URL"],
           message: `must start with https:// when APP_ENV is ${env.APP_ENV}`,
         });
+      }
+    }
+    const cloudinaryKeys = [
+      "CLOUDINARY_USAGE_CLOUD_NAME",
+      "CLOUDINARY_USAGE_API_KEY",
+      "CLOUDINARY_USAGE_API_SECRET",
+    ] as const;
+    if (cloudinaryKeys.some((k) => env[k])) {
+      for (const key of cloudinaryKeys) {
+        if (!env[key]) {
+          ctx.addIssue({
+            code: "custom",
+            path: [key],
+            message: `is required with the other Cloudinary usage variables (${cloudinaryKeys.join(", ")})`,
+          });
+        }
       }
     }
     if (env.BACKOFFICE_SIGNING_KEY) {
