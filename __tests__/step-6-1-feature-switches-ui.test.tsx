@@ -18,6 +18,10 @@ jest.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
 
+jest.mock("@/app/(console)/operations/features/actions", () => ({
+  setFeatureSwitchAction: jest.fn(),
+}));
+
 jest.mock("@/app/(console)/actions", () => ({
   stepUpAction: jest.fn(async () => ({ ok: true })),
 }));

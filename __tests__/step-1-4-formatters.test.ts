@@ -107,7 +107,9 @@ describe("permission-filtered navigation", () => {
       expect(groups.includes("People")).toBe(people);
       expect(groups).not.toContain("Support");
       expect(groups).not.toContain("Billing");
-      expect(groups).not.toContain("Operations");
+      // Operations → Feature switches (Step 6.1) needs features.read.
+      const features = role.permissions.includes("features.read");
+      expect(groups.includes("Operations")).toBe(features);
       // Costs (Step 3.4): the P&L with costs.read, the rest with costs.manage.
       const perms: readonly string[] = role.permissions;
       const costs = [
@@ -122,6 +124,7 @@ describe("permission-filtered navigation", () => {
         expect(hrefs.filter((h) => !h.startsWith("/costs"))).toEqual([
           "/",
           "/people",
+          "/operations/features",
           "/approvals",
           "/admins",
           "/roles",
@@ -129,9 +132,12 @@ describe("permission-filtered navigation", () => {
           CONNECTION_NAV_ITEM.href,
         ]);
       } else {
-        expect(hrefs.filter((h) => !h.startsWith("/costs"))).toEqual(
-          people ? ["/", "/people", "/approvals"] : ["/", "/approvals"]
-        );
+        expect(hrefs.filter((h) => !h.startsWith("/costs"))).toEqual([
+          "/",
+          ...(people ? ["/people"] : []),
+          ...(features ? ["/operations/features"] : []),
+          "/approvals",
+        ]);
       }
     }
   });
