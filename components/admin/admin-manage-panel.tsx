@@ -13,7 +13,7 @@ import {
 } from "@/app/(console)/admins/actions";
 import { Button } from "@/components/ui/button";
 import { FormError } from "@/components/auth/form-message";
-import { ReasonField } from "@/components/admin/reason-field";
+import { ConfirmDialog, DateTime, ReasonField } from "@/components/shared";
 import { RolePicker, type RoleOption } from "@/components/admin/role-picker";
 import { useAdminAction } from "@/components/admin/use-admin-action";
 
@@ -52,12 +52,11 @@ export function AdminManagePanel({
         />
       ) : null}
       {canManage && admin.status === "ACTIVE" ? (
-        <SimpleAction
+        <ConfirmedAction
           title="Disable the account"
+          target={admin.label}
           explain={`${admin.label} can no longer sign in, and every session ends at once. Nothing is deleted; you can enable it again.`}
           button={`Disable ${admin.label}`}
-          danger
-          confirm={`Disable ${admin.label}? They will be signed out everywhere.`}
           action={(reason) => disableAdminAction(admin.id, reason)}
         />
       ) : null}
@@ -89,21 +88,20 @@ export function AdminManagePanel({
         )
       ) : null}
       {canManage && admin.invitationState !== "none" ? (
-        <SimpleAction
+        <ConfirmedAction
           title="Revoke the invitation"
+          target={admin.label}
           explain="The link stops working. Invite them again to send a new one."
           button="Revoke the invitation"
-          danger
           action={(reason) => revokeInvitationAction(admin.id, reason)}
         />
       ) : null}
       {canOfferOwnership ? (
-        <SimpleAction
+        <ConfirmedAction
           title="Transfer ownership"
+          target={admin.label}
           explain={`Offers the Owner role to ${admin.label}. They have 48 hours to accept (with their own code). When they accept, they become the Owner and you become an Admin.`}
           button={`Offer ownership to ${admin.label}`}
-          danger
-          confirm={`Offer ownership to ${admin.label}? Once they accept, you'll be an Admin.`}
           action={(reason) => offerOwnershipAction(admin.id, reason)}
         />
       ) : null}
@@ -119,8 +117,8 @@ function Section({
   children: React.ReactNode;
 }) {
   return (
-    <section className="bg-card rounded-lg border p-4">
-      <h2 className="font-semibold">{title}</h2>
+    <section className="bg-card rounded-lg border p-4 sm:p-5">
+      <h2 className="text-sm font-semibold">{title}</h2>
       {children}
     </section>
   );
@@ -217,8 +215,7 @@ function ReissueInvitation(props: {
         <FormError message={error} />
         {result?.emailSent ? (
           <p role="status" className="text-success text-sm">
-            Sent. The new link expires on{" "}
-            {new Date(result.expiresAt).toUTCString()}.
+            Sent. The new link expires on <DateTime value={result.expiresAt} />.
           </p>
         ) : null}
         {result && !result.emailSent && result.link ? (
@@ -242,12 +239,61 @@ function ReissueInvitation(props: {
   );
 }
 
+/** High-impact or destructive action gated by ConfirmDialog (names target, effect, and requires reason). */
+function ConfirmedAction(props: {
+  title: string;
+  target: string;
+  explain: string;
+  button: string;
+  action: (
+    reason: string
+  ) => Promise<
+    { ok: true; value: unknown } | { ok: false; error: string; message: string }
+  >;
+}) {
+  const [open, setOpen] = useState(false);
+  const { run, pending, error, setError, dialog } = useAdminAction<unknown>();
+  return (
+    <Section title={props.title}>
+      {dialog}
+      <p className="text-muted-foreground mt-1 text-sm">{props.explain}</p>
+      <div className="mt-3">
+        <Button
+          type="button"
+          variant="outline"
+          className="text-danger"
+          disabled={pending}
+          onClick={() => {
+            setError(null);
+            setOpen(true);
+          }}
+        >
+          {props.button}
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={props.title}
+        target={props.target}
+        effect={props.explain}
+        confirmLabel={props.button}
+        tone="danger"
+        pending={pending}
+        error={error}
+        onConfirm={(reason) => {
+          setOpen(false);
+          run(() => props.action(reason));
+        }}
+      />
+    </Section>
+  );
+}
+
 function SimpleAction(props: {
   title: string;
   explain: string;
   button: string;
-  danger?: boolean;
-  confirm?: string;
   action: (
     reason: string
   ) => Promise<
@@ -265,7 +311,6 @@ function SimpleAction(props: {
         className="mt-3 flex flex-col gap-3"
         onSubmit={(e) => {
           e.preventDefault();
-          if (props.confirm && !window.confirm(props.confirm)) return;
           run(
             () => props.action(reason),
             () => setReason("")
@@ -275,12 +320,7 @@ function SimpleAction(props: {
         <ReasonField id={`${id}-reason`} value={reason} onChange={setReason} />
         <FormError message={error} />
         <div>
-          <Button
-            type="submit"
-            variant="outline"
-            className={props.danger ? "text-danger" : undefined}
-            disabled={pending}
-          >
+          <Button type="submit" variant="outline" disabled={pending}>
             {pending ? "Working…" : props.button}
           </Button>
         </div>
