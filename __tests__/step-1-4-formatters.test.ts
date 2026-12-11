@@ -98,7 +98,7 @@ describe("parseTheme", () => {
 });
 
 describe("permission-filtered navigation", () => {
-  it("hides sections without screens yet and filters Admin links by permission", () => {
+  it("hides sections without screens yet and filters Admin and Costs links by permission", () => {
     for (const role of BUILT_IN_ROLES) {
       const sections = navFor(role.permissions);
       const groups = sections.map((s) => s.group);
@@ -108,10 +108,23 @@ describe("permission-filtered navigation", () => {
       expect(groups).not.toContain("People");
       expect(groups).not.toContain("Support");
       expect(groups).not.toContain("Billing");
-      expect(groups).not.toContain("Costs");
       expect(groups).not.toContain("Operations");
+
+      // Step 3.3: Costs links follow costs.read / costs.accounts.
+      const perms = role.permissions as readonly string[];
+      const expectedCosts = [
+        ...(perms.includes("costs.read")
+          ? ["/costs", "/costs/explorer", "/costs/plans"]
+          : []),
+        ...(perms.includes("costs.accounts") ? ["/costs/top-accounts"] : []),
+      ];
+      const costHrefs = hrefs.filter((h) => h.startsWith("/costs"));
+      expect(costHrefs).toEqual(expectedCosts);
+      expect(groups.includes("Costs")).toBe(expectedCosts.length > 0);
+
+      const otherHrefs = hrefs.filter((h) => !h.startsWith("/costs"));
       if (role.key === "owner" || role.key === "admin") {
-        expect(hrefs).toEqual([
+        expect(otherHrefs).toEqual([
           "/",
           "/approvals",
           "/admins",
@@ -120,7 +133,7 @@ describe("permission-filtered navigation", () => {
           CONNECTION_NAV_ITEM.href,
         ]);
       } else {
-        expect(hrefs).toEqual(["/", "/approvals"]);
+        expect(otherHrefs).toEqual(["/", "/approvals"]);
       }
     }
   });

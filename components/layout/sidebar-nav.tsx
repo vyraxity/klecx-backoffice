@@ -4,15 +4,18 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Activity,
+  BarChart3,
   CheckCircle2,
   CreditCard,
   DollarSign,
   KeyRound,
+  Layers,
   LayoutDashboard,
   LifeBuoy,
   Plug,
   ScrollText,
   Shield,
+  Trophy,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -25,6 +28,9 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   "life-buoy": LifeBuoy,
   "credit-card": CreditCard,
   "dollar-sign": DollarSign,
+  "bar-chart-3": BarChart3,
+  layers: Layers,
+  trophy: Trophy,
   activity: Activity,
   "check-circle": CheckCircle2,
   shield: Shield,
@@ -33,8 +39,12 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   plug: Plug,
 };
 
-export function isNavItemActive(pathname: string, href: string): boolean {
-  if (href === "/") return pathname === "/";
+export function isNavItemActive(
+  pathname: string,
+  href: string,
+  exact = false
+): boolean {
+  if (href === "/" || exact) return pathname === href;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
@@ -61,7 +71,7 @@ export function SidebarNav({
             </p>
             <ul className="space-y-0.5">
               {section.items.map((item) => {
-                const active = isNavItemActive(pathname, item.href);
+                const active = isNavItemActive(pathname, item.href, item.exact);
                 const Icon = item.icon ? ICONS[item.icon] : null;
                 return (
                   <li key={item.href}>

@@ -82,6 +82,41 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     path: "/api/v1/admin/monitoring/test-error",
     permission: "alerts.manage",
   },
+  {
+    method: "GET",
+    path: "/api/v1/admin/costs/summary",
+    permission: "costs.read",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/costs/timeseries",
+    permission: "costs.read",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/costs/breakdown",
+    permission: "costs.read",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/costs/unit-economics",
+    permission: "costs.read",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/costs/top-accounts",
+    permission: "costs.accounts",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/users/:id/costs",
+    permission: "costs.accounts",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/usage/snapshot",
+    permission: "costs.read",
+  },
 ];
 
 /** `/api/v1/admin/users/:id/suspend` → a RegExp matching one concrete path. */

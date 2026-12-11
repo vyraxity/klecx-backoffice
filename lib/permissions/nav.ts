@@ -24,6 +24,9 @@ export type NavIconName =
   | "life-buoy"
   | "credit-card"
   | "dollar-sign"
+  | "bar-chart-3"
+  | "layers"
+  | "trophy"
   | "activity"
   | "check-circle"
   | "shield"
@@ -38,6 +41,8 @@ export type NavItem = {
   /** Shown when the admin holds any of these; empty = everyone. */
   anyOf: readonly Permission[];
   icon?: NavIconName;
+  /** Match only the exact pathname (prevents `/costs` from highlighting on `/costs/explorer`). */
+  exact?: boolean;
 };
 
 /** Admin → Connection (Step 2.2, `app/(console)/admin/connection`). */
@@ -56,6 +61,35 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "Overview",
     anyOf: [],
     icon: "layout-dashboard",
+  },
+  {
+    href: "/costs",
+    label: "Summary",
+    group: "Costs",
+    anyOf: ["costs.read"],
+    icon: "dollar-sign",
+    exact: true,
+  },
+  {
+    href: "/costs/explorer",
+    label: "Explorer",
+    group: "Costs",
+    anyOf: ["costs.read"],
+    icon: "bar-chart-3",
+  },
+  {
+    href: "/costs/plans",
+    label: "Plans",
+    group: "Costs",
+    anyOf: ["costs.read"],
+    icon: "layers",
+  },
+  {
+    href: "/costs/top-accounts",
+    label: "Top accounts",
+    group: "Costs",
+    anyOf: ["costs.accounts"],
+    icon: "trophy",
   },
   {
     href: "/approvals",

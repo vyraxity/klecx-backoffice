@@ -12,6 +12,27 @@ import {
 import { patternToRegExp } from "@/lib/klecx/routes";
 import { klecxMetaSchema, type KlecxMeta } from "@/lib/schemas/klecx/meta";
 import type { KlecxFeatureState } from "@/lib/schemas/klecx/features";
+import {
+  klecxCostBreakdownBySchema,
+  klecxCostGroupBySchema,
+  type KlecxCostBreakdown,
+  type KlecxCostSummary,
+  type KlecxCostTimeseries,
+  type KlecxCostUnitEconomics,
+  type KlecxTopAccounts,
+  type KlecxUsageSnapshot,
+  type KlecxUserCosts,
+} from "@/lib/schemas/klecx/costs";
+import {
+  buildFakeCostBreakdown,
+  buildFakeCostSummary,
+  buildFakeCostTimeseries,
+  buildFakeTopAccounts,
+  buildFakeUnitEconomics,
+  buildFakeUsageSnapshot,
+  buildFakeUserCosts,
+  resolveFakeRange,
+} from "@/server/klecx/fake-costs";
 import recorded from "@/lib/klecx/recorded-meta.json";
 
 /**
@@ -56,6 +77,16 @@ type RecordedRequest = {
   status: number;
 };
 
+export type FakeCostOverrides = {
+  summary?: KlecxCostSummary | null;
+  timeseries?: KlecxCostTimeseries | null;
+  breakdown?: KlecxCostBreakdown | null;
+  unitEconomics?: KlecxCostUnitEconomics | null;
+  topAccounts?: KlecxTopAccounts | null;
+  userCosts?: KlecxUserCosts | null;
+  usageSnapshot?: KlecxUsageSnapshot | null;
+};
+
 /** The fake's data, per route family. Reset by `fakeKlecx.reset()`. */
 type FakeState = {
   features: Map<string, KlecxFeatureState>;
@@ -63,6 +94,7 @@ type FakeState = {
   failures: { status: number; code: string; message: string }[];
   hangs: number;
   meta: KlecxMeta | null;
+  costOverrides: FakeCostOverrides;
   requests: RecordedRequest[];
 };
 
@@ -78,6 +110,7 @@ function freshState(): FakeState {
     failures: [],
     hangs: 0,
     meta: null,
+    costOverrides: {},
     requests: [],
   };
 }
@@ -148,6 +181,88 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
     state.features.set(params.key!, next);
     return ok(next);
   },
+
+  "GET /api/v1/admin/costs/summary": ({ query }) => {
+    const range = resolveFakeRange(query);
+    if (!range.ok) return fail(400, range.code, range.message);
+    return ok(state.costOverrides.summary ?? buildFakeCostSummary(range));
+  },
+
+  "GET /api/v1/admin/costs/timeseries": ({ query }) => {
+    const range = resolveFakeRange(query);
+    if (!range.ok) return fail(400, range.code, range.message);
+    const parsedGroup = klecxCostGroupBySchema.safeParse(
+      query.get("groupBy") ?? "none"
+    );
+    if (!parsedGroup.success)
+      return fail(422, "validation_error", "Invalid groupBy");
+    return ok(
+      state.costOverrides.timeseries ??
+        buildFakeCostTimeseries(range, parsedGroup.data)
+    );
+  },
+
+  "GET /api/v1/admin/costs/breakdown": ({ query }) => {
+    const range = resolveFakeRange(query);
+    if (!range.ok) return fail(400, range.code, range.message);
+    const parsedBy = klecxCostBreakdownBySchema.safeParse(
+      query.get("by") ?? "kind"
+    );
+    if (!parsedBy.success) return fail(422, "validation_error", "Invalid by");
+    return ok(
+      state.costOverrides.breakdown ??
+        buildFakeCostBreakdown(range, parsedBy.data)
+    );
+  },
+
+  "GET /api/v1/admin/costs/unit-economics": ({ query }) => {
+    const range = resolveFakeRange(query);
+    if (!range.ok) return fail(400, range.code, range.message);
+    return ok(
+      state.costOverrides.unitEconomics ?? buildFakeUnitEconomics(range)
+    );
+  },
+
+  "GET /api/v1/admin/costs/top-accounts": ({ query, claims }) => {
+    const range = resolveFakeRange(query);
+    if (!range.ok) return fail(400, range.code, range.message);
+    const rawLimit = query.get("limit");
+    const limit = rawLimit ? Number(rawLimit) : 50;
+    if (!Number.isFinite(limit) || limit < 1 || limit > 200) {
+      return fail(422, "validation_error", "Invalid limit");
+    }
+    const hasPii = claims.perms.includes("users.pii");
+    if (state.costOverrides.topAccounts) {
+      const overridden = state.costOverrides.topAccounts;
+      return ok({
+        ...overridden,
+        hasPii,
+        accounts: overridden.accounts.map((a) => ({
+          ...a,
+          email: hasPii ? a.email : null,
+        })),
+      });
+    }
+    return ok(buildFakeTopAccounts(range, limit, hasPii));
+  },
+
+  "GET /api/v1/admin/users/:id/costs": ({ params, query }) => {
+    const range = resolveFakeRange(query);
+    if (!range.ok) return fail(400, range.code, range.message);
+    const userId = params.id!;
+    if (!userId) return fail(404, "not_found", "User not found");
+    return ok(
+      state.costOverrides.userCosts ?? buildFakeUserCosts(userId, range)
+    );
+  },
+
+  "GET /api/v1/admin/usage/snapshot": ({ query }) => {
+    const range = resolveFakeRange(query);
+    if (!range.ok) return fail(400, range.code, range.message);
+    return ok(
+      state.costOverrides.usageSnapshot ?? buildFakeUsageSnapshot(range)
+    );
+  },
 };
 
 export const fakeKlecx = {
@@ -170,6 +285,10 @@ export const fakeKlecx = {
   /** Serve another `meta` (null = the recorded one). */
   setMeta(meta: KlecxMeta | null) {
     state.meta = meta;
+  },
+  /** Override any Step 3.2 cost/usage response in tests. */
+  setCostOverrides(overrides: FakeCostOverrides) {
+    state.costOverrides = { ...state.costOverrides, ...overrides };
   },
   get requests(): readonly RecordedRequest[] {
     return state.requests;

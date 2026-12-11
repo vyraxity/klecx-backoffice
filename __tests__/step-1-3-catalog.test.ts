@@ -219,6 +219,11 @@ describe("navigation", () => {
   it("shows the admin screens only with admins.read", () => {
     expect(labels(A3_ROLES.owner!.permissions)).toEqual([
       "Overview",
+      // Step 3.3: Costs (costs.read / costs.accounts).
+      "Summary",
+      "Explorer",
+      "Plans",
+      "Top accounts",
       "Approvals",
       "Admins",
       "Roles",
