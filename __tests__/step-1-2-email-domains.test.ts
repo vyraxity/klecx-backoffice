@@ -20,7 +20,9 @@ describe("isAllowedAdminEmail", () => {
 
 describe("two-factor helpers", () => {
   it("groups the key for typing and cleans codes", () => {
-    expect(manualEntryKey("otpauth://totp/x?secret=ABCDEFGHIJ&issuer=y")).toBe("ABCD EFGH IJ");
+    expect(manualEntryKey("otpauth://totp/x?secret=ABCDEFGHIJ&issuer=y")).toBe(
+      "ABCD EFGH IJ"
+    );
     expect(manualEntryKey("not a uri")).toBe("");
     expect(normalizeTotpCode("123 456")).toBe("123456");
   });

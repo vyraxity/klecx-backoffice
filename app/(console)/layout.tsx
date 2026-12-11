@@ -57,6 +57,7 @@ export default async function ConsoleLayout({
           roles: roleRows.map((r) => r.role.name),
         }}
         nav={nav}
+        canSearchPeople={access.permissions.has("users.read")}
         signOutAction={signOutAction}
         banner={
           pausedFeatures.length > 0 ? (

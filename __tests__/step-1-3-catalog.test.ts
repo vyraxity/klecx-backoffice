@@ -219,6 +219,10 @@ describe("navigation", () => {
   it("shows the admin screens only with admins.read", () => {
     expect(labels(A3_ROLES.owner!.permissions)).toEqual([
       "Overview",
+      "People",
+      "Monthly P&L",
+      "Vendors & invoices",
+      "Cost settings",
       "Feature switches",
       "Approvals",
       "Admins",
@@ -227,7 +231,9 @@ describe("navigation", () => {
       "Connection",
     ]);
     // Step 2.2: Admin → Connection needs settings.manage.
-    expect(labels(A3_ROLES.operations!.permissions)).not.toContain("Connection");
+    expect(labels(A3_ROLES.operations!.permissions)).not.toContain(
+      "Connection"
+    );
     // Step 6.1: Operations → Feature switches needs features.read.
     expect(labels(A3_ROLES.operations!.permissions)).toContain(
       "Feature switches"
@@ -237,6 +243,7 @@ describe("navigation", () => {
     );
     expect(labels(A3_ROLES.support!.permissions)).toEqual([
       "Overview",
+      "People",
       "Feature switches",
       "Approvals",
     ]);

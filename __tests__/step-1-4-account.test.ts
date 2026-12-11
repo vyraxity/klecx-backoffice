@@ -73,12 +73,12 @@ describe("own account service (/account)", () => {
     const res = await endOwnSessions(caller.actor, "Lost laptop");
     expect(res.sessionsEnded).toBe(2);
 
-    expect(
-      await db.session.count({ where: { userId: caller.admin.id } })
-    ).toBe(0);
-    expect(
-      await db.session.count({ where: { userId: other.admin.id } })
-    ).toBe(1);
+    expect(await db.session.count({ where: { userId: caller.admin.id } })).toBe(
+      0
+    );
+    expect(await db.session.count({ where: { userId: other.admin.id } })).toBe(
+      1
+    );
 
     const log = await db.adminAuditLog.findFirst({
       where: {

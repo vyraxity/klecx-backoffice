@@ -41,6 +41,12 @@ export async function signKlecxToken(
     /** The exact body sent; "" for none. */
     body: string;
     reason?: string;
+    /**
+     * Step 4.1: an approved IP reveal (guide A3). Klecx's sign-in-ips route
+     * needs `ipSubject` = the person and `approvalId`. Only the client adds it,
+     * after checking the approval in the database.
+     */
+    ipReveal?: { subject: string; approvalId: string };
     now?: Date;
   }
 ): Promise<string> {
@@ -57,6 +63,12 @@ export async function signKlecxToken(
     ...(isRead && !input.body ? {} : { bh: bodyHash(input.body) }),
     rid: input.caller.requestId.slice(0, 128),
     ...(reason ? { reason } : {}),
+    ...(input.ipReveal
+      ? {
+          ipSubject: input.ipReveal.subject,
+          approvalId: input.ipReveal.approvalId,
+        }
+      : {}),
   })
     .setProtectedHeader({ alg: "EdDSA", kid: config.keyId, typ: "JWT" })
     .setIssuer(TOKEN_ISSUER)

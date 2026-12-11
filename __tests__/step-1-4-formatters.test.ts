@@ -1,9 +1,5 @@
 import { BUILT_IN_ROLES } from "@/lib/permissions/catalog";
-import {
-  CONNECTION_NAV_ITEM,
-  NAV_ITEMS,
-  navFor,
-} from "@/lib/permissions/nav";
+import { CONNECTION_NAV_ITEM, NAV_ITEMS, navFor } from "@/lib/permissions/nav";
 import { personPath } from "@/lib/routes/people";
 import {
   formatMicroUsd,
@@ -71,7 +67,9 @@ describe("date formatting", () => {
     expect(parseDate("invalid")).toBeNull();
     expect(formatLocalDateTime(iso, "date", "UTC")).toContain("2026");
     expect(formatLocalDateTime(iso, "time", "Africa/Lagos")).toContain("2:04");
-    expect(formatLocalDateTime(iso, "datetime", "UTC")).toContain("Dec 10, 2026");
+    expect(formatLocalDateTime(iso, "datetime", "UTC")).toContain(
+      "Dec 10, 2026"
+    );
   });
 });
 
@@ -104,15 +102,26 @@ describe("permission-filtered navigation", () => {
       const groups = sections.map((s) => s.group);
       const hrefs = sections.flatMap((s) => s.items.map((i) => i.href));
 
-      // Groups without screens yet are hidden for every role.
-      expect(groups).not.toContain("People");
+      // People (Step 4.1) needs users.read; groups without screens yet are hidden.
+      const people = role.permissions.includes("users.read");
+      expect(groups.includes("People")).toBe(people);
       expect(groups).not.toContain("Support");
       expect(groups).not.toContain("Billing");
-      expect(groups).not.toContain("Costs");
       expect(groups).not.toContain("Operations");
+      // Costs (Step 3.4): the P&L with costs.read, the rest with costs.manage.
+      const perms: readonly string[] = role.permissions;
+      const costs = [
+        ...(perms.includes("costs.read") ? ["/costs/pnl"] : []),
+        ...(perms.includes("costs.manage")
+          ? ["/costs/vendors", "/costs/settings"]
+          : []),
+      ];
+      expect(hrefs.filter((h) => h.startsWith("/costs"))).toEqual(costs);
+      expect(groups.includes("Costs")).toBe(costs.length > 0);
       if (role.key === "owner" || role.key === "admin") {
-        expect(hrefs).toEqual([
+        expect(hrefs.filter((h) => !h.startsWith("/costs"))).toEqual([
           "/",
+          "/people",
           "/approvals",
           "/admins",
           "/roles",
@@ -120,7 +129,9 @@ describe("permission-filtered navigation", () => {
           CONNECTION_NAV_ITEM.href,
         ]);
       } else {
-        expect(hrefs).toEqual(["/", "/approvals"]);
+        expect(hrefs.filter((h) => !h.startsWith("/costs"))).toEqual(
+          people ? ["/", "/people", "/approvals"] : ["/", "/approvals"]
+        );
       }
     }
   });

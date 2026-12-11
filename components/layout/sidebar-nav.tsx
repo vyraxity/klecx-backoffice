@@ -11,7 +11,9 @@ import {
   LayoutDashboard,
   LifeBuoy,
   Plug,
+  Receipt,
   ScrollText,
+  SlidersHorizontal,
   Shield,
   ToggleLeft,
   Users,
@@ -32,6 +34,8 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   "key-round": KeyRound,
   "scroll-text": ScrollText,
   plug: Plug,
+  receipt: Receipt,
+  sliders: SlidersHorizontal,
   "toggle-left": ToggleLeft,
 };
 
@@ -54,11 +58,14 @@ export function SidebarNav({
   const pathname = usePathname() || "/";
 
   return (
-    <nav aria-label="Console navigation" className="flex-1 overflow-y-auto px-3 py-4">
+    <nav
+      aria-label="Console navigation"
+      className="flex-1 overflow-y-auto px-3 py-4"
+    >
       <div className="space-y-5">
         {sections.map((section) => (
           <div key={section.group}>
-            <p className="text-muted-foreground mb-1.5 px-2 text-xs font-semibold uppercase tracking-wider">
+            <p className="text-muted-foreground mb-1.5 px-2 text-xs font-semibold tracking-wider uppercase">
               {section.group}
             </p>
             <ul className="space-y-0.5">

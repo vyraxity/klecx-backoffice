@@ -15,6 +15,13 @@ import type {
   KlecxFeatureHistoryEntry,
   KlecxFeatureState,
 } from "@/lib/schemas/klecx/features";
+import type {
+  KlecxAuditEntry,
+  KlecxSignInIps,
+  KlecxUserDetail,
+  KlecxUserSearchResult,
+} from "@/lib/schemas/klecx/users";
+import type { KlecxUserCostTotals } from "@/lib/schemas/klecx/user-costs";
 import recorded from "@/lib/klecx/recorded-meta.json";
 
 /**
@@ -59,15 +66,48 @@ type RecordedRequest = {
   status: number;
 };
 
+/** A Klecx person in the fake (Step 4.1): the full (pii) account page, history and sessions. */
+export type FakeUser = {
+  detail: KlecxUserDetail;
+  /** Newest first. */
+  audit: KlecxAuditEntry[];
+  sessions: KlecxSignInIps["items"];
+};
+
 /** The fake's data, per route family. Reset by `fakeKlecx.reset()`. */
 type FakeState = {
   features: Map<string, KlecxFeatureState>;
+  users: Map<string, FakeUser>;
   featureHistory: KlecxFeatureHistoryEntry[];
   jtis: Map<string, number>;
   failures: { status: number; code: string; message: string }[];
   hangs: number;
   meta: KlecxMeta | null;
   requests: RecordedRequest[];
+  /** Step 3.4: a month's cost summary numbers (yyyy-mm → fields of `current`), zero otherwise. */
+  costMonths: Map<string, Partial<FakeCostPeriod>>;
+  /** Step 3.4: stored bytes captured per day (yyyy-mm-dd). */
+  storedBytes: Map<string, number>;
+};
+
+/** The numeric fields of Klecx's `/costs/summary` period (Step 3.2). */
+export type FakeCostPeriod = {
+  calls: number;
+  failedCalls: number;
+  searches: number;
+  searchQueries: number;
+  providerCostMicroUsd: number;
+  creditsCharged: number;
+  listValueMicroUsd: number;
+  realizedValueMicroUsd: number;
+  grossRevenueMicroUsd: number;
+  taxMicroUsd: number;
+  refundsMicroUsd: number;
+  providerFeeMicroUsd: number | null;
+  paymentCount: number;
+  refundCount: number;
+  disputeCount: number;
+  breakageMicroUsd: number;
 };
 
 function freshState(): FakeState {
@@ -78,12 +118,163 @@ function freshState(): FakeState {
         { key, enabled: true, disabledByEnv: false, paused: null },
       ])
     ),
+    users: new Map([[DEMO_USER_ID, demoUser()]]),
     featureHistory: [],
     jtis: new Map(),
     failures: [],
     hangs: 0,
     meta: null,
     requests: [],
+    costMonths: new Map(),
+    storedBytes: new Map(),
+  };
+}
+
+const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function fakeRange(query: URLSearchParams) {
+  const from = query.get("from") ?? "";
+  const to = query.get("to") ?? "";
+  if (!DAY_RE.test(from) || !DAY_RE.test(to) || from > to) return null;
+  const days =
+    Math.round(
+      (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) /
+        86_400_000
+    ) + 1;
+  return days > 366 ? null : { from, to, days };
+}
+
+/** The summary of a range: the fake keeps numbers per month and answers a month's range with them. */
+function fakeCostPeriod(range: { from: string; to: string; days: number }) {
+  const set =
+    range.from.slice(0, 7) === range.to.slice(0, 7)
+      ? (state.costMonths.get(range.from.slice(0, 7)) ?? {})
+      : {};
+  const p: FakeCostPeriod = {
+    calls: 0,
+    failedCalls: 0,
+    searches: 0,
+    searchQueries: 0,
+    providerCostMicroUsd: 0,
+    creditsCharged: 0,
+    listValueMicroUsd: 0,
+    realizedValueMicroUsd: 0,
+    grossRevenueMicroUsd: 0,
+    taxMicroUsd: 0,
+    refundsMicroUsd: 0,
+    providerFeeMicroUsd: null,
+    paymentCount: 0,
+    refundCount: 0,
+    disputeCount: 0,
+    breakageMicroUsd: 0,
+    ...set,
+  };
+  const net = p.grossRevenueMicroUsd - p.refundsMicroUsd;
+  const margin = p.realizedValueMicroUsd - p.providerCostMicroUsd;
+  return {
+    ...range,
+    ...p,
+    inputTokens: 0,
+    outputTokens: 0,
+    thoughtTokens: 0,
+    audioInputTokens: 0,
+    audioSeconds: 0,
+    images: 0,
+    marginMicroUsd: margin,
+    marginPct: null,
+    listMarginMicroUsd: p.listValueMicroUsd - p.providerCostMicroUsd,
+    listMarginPct: null,
+    netRevenueBeforeFeesMicroUsd: net,
+  };
+}
+
+/**
+ * A demo person, so the person page can be opened when running locally with
+ * `KLECX_FAKE=true`: search for `demo.person@example.com` or open
+ * `/people/usr_demo`.
+ */
+export const DEMO_USER_ID = "usr_demo";
+
+function demoUser(): FakeUser {
+  const now = Date.now();
+  const at = (minutesAgo: number) =>
+    new Date(now - minutesAgo * 60_000).toISOString();
+  const detail = defaultUserDetail(DEMO_USER_ID);
+  return {
+    detail: {
+      ...detail,
+      profile: {
+        name: "Demo Person",
+        email: "demo.person@example.com",
+        emailMasked: false,
+        username: "demoperson",
+      },
+      signInMethods: ["credential", "google"],
+      subscription: {
+        plan: "STANDARD",
+        interval: "month",
+        status: "ACTIVE",
+        currentPeriodStart: at(60 * 24 * 10),
+        currentPeriodEnd: at(-60 * 24 * 20),
+        cancelAtPeriodEnd: false,
+        providerCustomerId: "cust_demo_123",
+        providerSubscriptionId: "sub_demo_123",
+        lastEventAt: at(60 * 24 * 10),
+      },
+      effectivePlan: "STANDARD",
+      credits: {
+        planBalance: 1840,
+        topupBalance: 0,
+        total: 1840,
+        allowancePlan: "STANDARD",
+        allowanceKey: "creem:paid:txn_demo_1",
+      },
+      counts: {
+        ...detail.counts,
+        ownedWorkspaces: 4,
+        collaborators: 1,
+        collaboratorLimit: 1,
+      },
+    },
+    audit: [
+      {
+        id: "demo-audit-2",
+        createdAt: at(30),
+        action: "PASSWORD_CHANGED",
+        actorType: "USER",
+        actorUserId: DEMO_USER_ID,
+        adminId: null,
+        adminEmail: null,
+        targetId: null,
+        reason: null,
+        ids: {},
+      },
+      {
+        id: "demo-audit-1",
+        createdAt: at(60 * 24 * 10),
+        action: "USER_USERNAME_CLAIMED",
+        actorType: "USER",
+        actorUserId: DEMO_USER_ID,
+        adminId: null,
+        adminEmail: null,
+        targetId: null,
+        reason: null,
+        ids: {},
+      },
+    ],
+    sessions: [
+      {
+        ipAddress: "203.0.113.24",
+        userAgent: "Mozilla/5.0",
+        deviceLabel: "Chrome on macOS",
+        country: "NG",
+        client: "web",
+        createdAt: at(30),
+        lastActiveAt: at(5),
+        expiresAt: at(-60 * 24 * 7),
+        active: true,
+      },
+    ],
   };
 }
 
@@ -104,6 +295,8 @@ type FakeContext = {
     perms: string[];
     rid?: string;
     reason?: string;
+    ipSubject?: string;
+    approvalId?: string;
   };
   meta: KlecxMeta;
   audience: string;
@@ -134,6 +327,56 @@ const featureBody = z.object({
 
 /** `"<METHOD> <pattern>"` → behaviour. */
 const FAKE_ROUTES: Record<string, FakeHandler> = {
+  "GET /api/v1/admin/costs/summary": ({ query }) => {
+    const range = fakeRange(query);
+    if (!range) return fail(400, "validation_error", "Invalid range");
+    return ok({
+      range,
+      current: fakeCostPeriod(range),
+      previous: fakeCostPeriod(range),
+      searches: {
+        month: range.to.slice(0, 7),
+        monthToDateRequests: 0,
+        monthToDateQueries: 0,
+        freeRequestsPerMonth: 5000,
+        freeRequestsRemaining: 5000,
+        today: range.to,
+        todayRequests: 0,
+        dailyRequestCap: 1500,
+      },
+    });
+  },
+
+  "GET /api/v1/admin/usage/snapshot": ({ query }) => {
+    const range = fakeRange(query);
+    if (!range) return fail(400, "validation_error", "Invalid range");
+    const days = [...state.storedBytes]
+      .filter(([d]) => d >= range.from && d <= range.to)
+      .sort(([a], [b]) => (a < b ? -1 : 1))
+      .map(([day, totalBytes]) => ({
+        day,
+        captured: true,
+        storage: {
+          attachmentBytes: totalBytes,
+          attachmentCount: 0,
+          speechCacheBytes: 0,
+          speechCacheEntries: 0,
+          speechCacheSeconds: 0,
+          exportBytes: 0,
+          supportScreenshotBytes: 0,
+          totalBytes,
+        },
+        emails: { total: 0, notification: 0, authAndTransactional: 0 },
+        accounts: {
+          active: 0,
+          payingTotal: 0,
+          payingByPlan: null,
+          payingByPlanInterval: null,
+        },
+      }));
+    return ok({ range, latest: days[days.length - 1] ?? null, days });
+  },
+
   "GET /api/v1/admin/meta": ({ meta, audience }) =>
     ok({ ...meta, environment: audience, version: "fake" }),
 
@@ -206,6 +449,139 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
     });
     return ok(next);
   },
+
+  // ── Step 4.1: people ────────────────────────────────────────────────────
+  "GET /api/v1/admin/users/search": ({ query, claims }) => {
+    const q = (query.get("q") ?? "").trim();
+    if (!q) return ok({ items: [], truncated: false });
+    const pii = claims.perms.includes("users.pii");
+    const handle = q.replace(/^@/, "").toLowerCase();
+    const items: KlecxUserSearchResult[] = [];
+    for (const u of state.users.values()) {
+      const d = u.detail;
+      const matchedBy: KlecxUserSearchResult["matchedBy"] | null =
+        d.id === q
+          ? "id"
+          : d.profile.email.toLowerCase() === q.toLowerCase()
+            ? "email"
+            : d.profile.username === handle
+              ? "username"
+              : d.subscription?.providerCustomerId === q
+                ? "customer_id"
+                : d.subscription?.providerSubscriptionId === q
+                  ? "subscription_id"
+                  : pii &&
+                      q.length >= 3 &&
+                      d.profile.email.toLowerCase().startsWith(q.toLowerCase())
+                    ? "email_prefix"
+                    : null;
+      if (!matchedBy) continue;
+      items.push({
+        id: d.id,
+        email: pii ? d.profile.email : maskEmail(d.profile.email),
+        emailMasked: !pii,
+        username: pii ? d.profile.username : null,
+        plan: d.effectivePlan,
+        status: {
+          deleted: d.state.deletedAt !== null,
+          suspended: d.state.suspendedAt !== null,
+          creditsFrozen: d.state.creditsFrozenAt !== null,
+          disputed: d.subscription?.status === "DISPUTED",
+        },
+        createdAt: d.createdAt,
+        matchedBy,
+      });
+    }
+    items.sort(
+      (a, b) =>
+        Number(a.matchedBy === "email_prefix") -
+        Number(b.matchedBy === "email_prefix")
+    );
+    return ok({ items: items.slice(0, 20), truncated: items.length > 20 });
+  },
+
+  "GET /api/v1/admin/users/:id": ({ params, claims }) => {
+    const u = state.users.get(params.id!);
+    if (!u) return fail(404, "not_found", "User not found");
+    const pii = claims.perms.includes("users.pii");
+    const d = u.detail;
+    return ok({
+      ...d,
+      pii,
+      profile: pii
+        ? { ...d.profile, emailMasked: false }
+        : {
+            name: null,
+            email: maskEmail(d.profile.email),
+            emailMasked: true,
+            username: null,
+          },
+      signInMethods: pii ? d.signInMethods : null,
+      recentAudit: u.audit.slice(0, 10),
+    });
+  },
+
+  "GET /api/v1/admin/users/:id/audit": ({ params, query }) => {
+    const u = state.users.get(params.id!);
+    if (!u) return fail(404, "not_found", "User not found");
+    const limit = Math.min(Number(query.get("limit") ?? 50) || 50, 100);
+    const cursor = query.get("cursor");
+    let start = 0;
+    if (cursor) {
+      const at = u.audit.findIndex((e) => e.id === cursor);
+      if (at < 0) return fail(400, "invalid_cursor", "Unknown cursor");
+      start = at + 1;
+    }
+    const items = u.audit.slice(start, start + limit);
+    const more = u.audit.length > start + limit;
+    return ok({ items, nextCursor: more ? items[items.length - 1]!.id : null });
+  },
+
+  "GET /api/v1/admin/users/:id/sign-in-ips": ({ params, claims }) => {
+    if (claims.ipSubject !== params.id || !claims.approvalId)
+      return fail(
+        403,
+        "ip_reveal_not_approved",
+        "An approved IP reveal for this person is required"
+      );
+    const u = state.users.get(params.id!);
+    if (!u) return fail(404, "not_found", "User not found");
+    return ok({ approvalId: claims.approvalId, items: u.sessions });
+  },
+
+  "GET /api/v1/admin/users/:id/costs": ({ params, query }) => {
+    const u = state.users.get(params.id!);
+    if (!u) return fail(404, "not_found", "User not found");
+    const today = new Date().toISOString().slice(0, 10);
+    const to = query.get("to") ?? today;
+    const from =
+      query.get("from") ??
+      new Date(Date.parse(`${to}T00:00:00Z`) - 29 * 86_400_000)
+        .toISOString()
+        .slice(0, 10);
+    const zero = (): KlecxUserCostTotals => ({
+      calls: 0,
+      failedCalls: 0,
+      providerCostMicroUsd: 0,
+      creditsCharged: 0,
+      listValueMicroUsd: 0,
+      realizedValueMicroUsd: 0,
+      marginMicroUsd: 0,
+    });
+    const days =
+      Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
+    return ok({
+      userId: params.id,
+      billedAccountId: null,
+      plan: u.detail.effectivePlan,
+      range: { from, to, days },
+      paidByUser: zero(),
+      inOtherWorkspaces: zero(),
+      daily: [],
+      byKind: [],
+      byModel: [],
+    });
+  },
 };
 
 export const fakeKlecx = {
@@ -244,10 +620,98 @@ export const fakeKlecx = {
   seedFeatureHistory(entries: readonly KlecxFeatureHistoryEntry[]) {
     state.featureHistory = [...entries];
   },
+  /** Step 3.4: the numbers `/costs/summary` answers for a month's range (other fields 0). */
+  setCostMonth(month: string, values: Partial<FakeCostPeriod>) {
+    state.costMonths.set(month, values);
+  },
+  /** Step 3.4: Klecx's stored bytes on a day (`/usage/snapshot`). */
+  setStoredBytes(day: string, totalBytes: number) {
+    state.storedBytes.set(day, totalBytes);
+  },
+  /** Adds a Klecx person (Step 4.1); missing fields get defaults. Returns its id. */
+  addUser(
+    input: {
+      id?: string;
+      detail?: Partial<KlecxUserDetail>;
+      audit?: KlecxAuditEntry[];
+      sessions?: KlecxSignInIps["items"];
+    } = {}
+  ): string {
+    const id = input.id ?? `usr_${randomUUID().slice(0, 12)}`;
+    state.users.set(id, {
+      detail: { ...defaultUserDetail(id), ...input.detail, id },
+      audit: input.audit ?? [],
+      sessions: input.sessions ?? [],
+    });
+    return id;
+  },
   get requests(): readonly RecordedRequest[] {
     return state.requests;
   },
 };
+
+/** Like Klecx's `maskEmailForAdmin()`: `jane@gmail.com` → `j•••@g•••.com`. */
+function maskEmail(email: string): string {
+  const at = email.lastIndexOf("@");
+  if (at <= 0 || at === email.length - 1) return "•••";
+  const domain = email.slice(at + 1);
+  const dot = domain.lastIndexOf(".");
+  return `${email[0]}•••@${domain[0]}•••${dot > 0 ? domain.slice(dot) : ""}`;
+}
+
+function defaultUserDetail(id: string): KlecxUserDetail {
+  const created = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  return {
+    id,
+    createdAt: created,
+    pii: true,
+    profile: {
+      name: "Test Person",
+      email: `${id}@example.com`,
+      emailMasked: false,
+      username: id.toLowerCase().replace(/[^a-z0-9]/g, ""),
+    },
+    account: {
+      emailVerified: true,
+      role: "USER",
+      lastSignInAt: created,
+      activeSessions: 1,
+    },
+    state: {
+      deletedAt: null,
+      deletion: null,
+      suspendedAt: null,
+      suspendedReason: null,
+      creditsFrozenAt: null,
+      creditsFrozenReason: null,
+      twoFactorEnabled: false,
+      twoFactorLockedUntil: null,
+    },
+    signInMethods: ["credential"],
+    subscription: null,
+    effectivePlan: "FREE",
+    generationBlocked: false,
+    credits: {
+      planBalance: 100,
+      topupBalance: 0,
+      total: 100,
+      allowancePlan: "FREE",
+      allowanceKey: null,
+    },
+    counts: {
+      ownedWorkspaces: 0,
+      ownedProjects: 0,
+      workspaceMemberships: 0,
+      projectMemberships: 0,
+      collaborators: 0,
+      collaboratorLimit: 0,
+      supportTickets: 0,
+      dataExports: 0,
+    },
+    collaboratorGrace: null,
+    recentAudit: [],
+  };
+}
 
 /** The recorded `meta` (Klecx's real answer at the commit in `recordedFrom`). */
 export function recordedKlecxMeta(): KlecxMeta {
@@ -266,6 +730,8 @@ const claimsSchema = z.object({
   bh: z.string().optional(),
   rid: z.string().max(128).optional(),
   reason: z.string().max(500).optional(),
+  ipSubject: z.string().max(128).optional(),
+  approvalId: z.string().max(128).optional(),
 });
 
 function json(status: number, payload: unknown, requestId: string): Response {

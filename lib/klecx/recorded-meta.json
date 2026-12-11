@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "vyraxity/klecx step/bo-6-1-feature-history (2026-12-11)",
+  "recordedFrom": "vyraxity/klecx step/bo-6-1-feature-history (ADMIN_ROUTES, 2026-12-11; includes Step 4.1 and the Step 3.2 cost routes)",
   "meta": {
     "environment": "klecx-local",
     "version": null,
@@ -43,6 +43,26 @@
         "method": "GET",
         "path": "/api/v1/admin/meta",
         "permission": null
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/users/search",
+        "permission": "users.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/users/:id",
+        "permission": "users.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/users/:id/audit",
+        "permission": "users.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/users/:id/sign-in-ips",
+        "permission": "users.ip.request"
       },
       {
         "method": "POST",
