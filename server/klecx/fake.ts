@@ -15,13 +15,33 @@ import type {
   KlecxFeatureHistoryEntry,
   KlecxFeatureState,
 } from "@/lib/schemas/klecx/features";
+import {
+  klecxCostBreakdownBySchema,
+  klecxCostGroupBySchema,
+  type KlecxCostBreakdown,
+  type KlecxCostSummary,
+  type KlecxCostTimeseries,
+  type KlecxCostUnitEconomics,
+  type KlecxTopAccounts,
+  type KlecxUsageSnapshot,
+  type KlecxUserCosts,
+} from "@/lib/schemas/klecx/costs";
+import {
+  buildFakeCostBreakdown,
+  buildFakeCostSummary,
+  buildFakeCostTimeseries,
+  buildFakeTopAccounts,
+  buildFakeUnitEconomics,
+  buildFakeUsageSnapshot,
+  buildFakeUserCosts,
+  resolveFakeRange,
+} from "@/server/klecx/fake-costs";
 import type {
   KlecxAuditEntry,
   KlecxSignInIps,
   KlecxUserDetail,
   KlecxUserSearchResult,
 } from "@/lib/schemas/klecx/users";
-import type { KlecxUserCostTotals } from "@/lib/schemas/klecx/user-costs";
 import recorded from "@/lib/klecx/recorded-meta.json";
 
 /**
@@ -66,6 +86,16 @@ type RecordedRequest = {
   status: number;
 };
 
+export type FakeCostOverrides = {
+  summary?: KlecxCostSummary | null;
+  timeseries?: KlecxCostTimeseries | null;
+  breakdown?: KlecxCostBreakdown | null;
+  unitEconomics?: KlecxCostUnitEconomics | null;
+  topAccounts?: KlecxTopAccounts | null;
+  userCosts?: KlecxUserCosts | null;
+  usageSnapshot?: KlecxUsageSnapshot | null;
+};
+
 /** A Klecx person in the fake (Step 4.1): the full (pii) account page, history and sessions. */
 export type FakeUser = {
   detail: KlecxUserDetail;
@@ -83,6 +113,7 @@ type FakeState = {
   failures: { status: number; code: string; message: string }[];
   hangs: number;
   meta: KlecxMeta | null;
+  costOverrides: FakeCostOverrides;
   requests: RecordedRequest[];
   /** Step 3.4: a month's cost summary numbers (yyyy-mm → fields of `current`), zero otherwise. */
   costMonths: Map<string, Partial<FakeCostPeriod>>;
@@ -124,6 +155,7 @@ function freshState(): FakeState {
     failures: [],
     hangs: 0,
     meta: null,
+    costOverrides: {},
     requests: [],
     costMonths: new Map(),
     storedBytes: new Map(),
@@ -327,7 +359,15 @@ const featureBody = z.object({
 
 /** `"<METHOD> <pattern>"` → behaviour. */
 const FAKE_ROUTES: Record<string, FakeHandler> = {
+  // Overrides first; then Step 3.4's per-month numbers once a test set any
+  // (`setCostMonth`, `setStoredBytes`); otherwise Step 3.3's demo data.
   "GET /api/v1/admin/costs/summary": ({ query }) => {
+    if (state.costOverrides.summary) return ok(state.costOverrides.summary);
+    if (state.costMonths.size === 0 && state.storedBytes.size === 0) {
+      const demo = resolveFakeRange(query);
+      if (!demo.ok) return fail(400, demo.code, demo.message);
+      return ok(buildFakeCostSummary(demo));
+    }
     const range = fakeRange(query);
     if (!range) return fail(400, "validation_error", "Invalid range");
     return ok({
@@ -348,6 +388,13 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
   },
 
   "GET /api/v1/admin/usage/snapshot": ({ query }) => {
+    if (state.costOverrides.usageSnapshot)
+      return ok(state.costOverrides.usageSnapshot);
+    if (state.costMonths.size === 0 && state.storedBytes.size === 0) {
+      const demo = resolveFakeRange(query);
+      if (!demo.ok) return fail(400, demo.code, demo.message);
+      return ok(buildFakeUsageSnapshot(demo));
+    }
     const range = fakeRange(query);
     if (!range) return fail(400, "validation_error", "Invalid range");
     const days = [...state.storedBytes]
@@ -448,6 +495,65 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
       createdAt: now,
     });
     return ok(next);
+  },
+
+  // ── Step 3.3: cost dashboards ───────────────────────────────────────────
+  "GET /api/v1/admin/costs/timeseries": ({ query }) => {
+    const range = resolveFakeRange(query);
+    if (!range.ok) return fail(400, range.code, range.message);
+    const parsedGroup = klecxCostGroupBySchema.safeParse(
+      query.get("groupBy") ?? "none"
+    );
+    if (!parsedGroup.success)
+      return fail(422, "validation_error", "Invalid groupBy");
+    return ok(
+      state.costOverrides.timeseries ??
+        buildFakeCostTimeseries(range, parsedGroup.data)
+    );
+  },
+
+  "GET /api/v1/admin/costs/breakdown": ({ query }) => {
+    const range = resolveFakeRange(query);
+    if (!range.ok) return fail(400, range.code, range.message);
+    const parsedBy = klecxCostBreakdownBySchema.safeParse(
+      query.get("by") ?? "kind"
+    );
+    if (!parsedBy.success) return fail(422, "validation_error", "Invalid by");
+    return ok(
+      state.costOverrides.breakdown ??
+        buildFakeCostBreakdown(range, parsedBy.data)
+    );
+  },
+
+  "GET /api/v1/admin/costs/unit-economics": ({ query }) => {
+    const range = resolveFakeRange(query);
+    if (!range.ok) return fail(400, range.code, range.message);
+    return ok(
+      state.costOverrides.unitEconomics ?? buildFakeUnitEconomics(range)
+    );
+  },
+
+  "GET /api/v1/admin/costs/top-accounts": ({ query, claims }) => {
+    const range = resolveFakeRange(query);
+    if (!range.ok) return fail(400, range.code, range.message);
+    const rawLimit = query.get("limit");
+    const limit = rawLimit ? Number(rawLimit) : 50;
+    if (!Number.isFinite(limit) || limit < 1 || limit > 200) {
+      return fail(422, "validation_error", "Invalid limit");
+    }
+    const hasPii = claims.perms.includes("users.pii");
+    if (state.costOverrides.topAccounts) {
+      const overridden = state.costOverrides.topAccounts;
+      return ok({
+        ...overridden,
+        hasPii,
+        accounts: overridden.accounts.map((a) => ({
+          ...a,
+          email: hasPii ? a.email : null,
+        })),
+      });
+    }
+    return ok(buildFakeTopAccounts(range, limit, hasPii));
   },
 
   // ── Step 4.1: people ────────────────────────────────────────────────────
@@ -552,35 +658,11 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
   "GET /api/v1/admin/users/:id/costs": ({ params, query }) => {
     const u = state.users.get(params.id!);
     if (!u) return fail(404, "not_found", "User not found");
-    const today = new Date().toISOString().slice(0, 10);
-    const to = query.get("to") ?? today;
-    const from =
-      query.get("from") ??
-      new Date(Date.parse(`${to}T00:00:00Z`) - 29 * 86_400_000)
-        .toISOString()
-        .slice(0, 10);
-    const zero = (): KlecxUserCostTotals => ({
-      calls: 0,
-      failedCalls: 0,
-      providerCostMicroUsd: 0,
-      creditsCharged: 0,
-      listValueMicroUsd: 0,
-      realizedValueMicroUsd: 0,
-      marginMicroUsd: 0,
-    });
-    const days =
-      Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
-    return ok({
-      userId: params.id,
-      billedAccountId: null,
-      plan: u.detail.effectivePlan,
-      range: { from, to, days },
-      paidByUser: zero(),
-      inOtherWorkspaces: zero(),
-      daily: [],
-      byKind: [],
-      byModel: [],
-    });
+    const range = resolveFakeRange(query);
+    if (!range.ok) return fail(400, range.code, range.message);
+    return ok(
+      state.costOverrides.userCosts ?? buildFakeUserCosts(params.id!, range)
+    );
   },
 };
 
@@ -619,6 +701,10 @@ export const fakeKlecx = {
   /** Seed feature history entries (newest first) for tests. */
   seedFeatureHistory(entries: readonly KlecxFeatureHistoryEntry[]) {
     state.featureHistory = [...entries];
+  },
+  /** Override any Step 3.2 cost/usage response in tests. */
+  setCostOverrides(overrides: FakeCostOverrides) {
+    state.costOverrides = { ...state.costOverrides, ...overrides };
   },
   /** Step 3.4: the numbers `/costs/summary` answers for a month's range (other fields 0). */
   setCostMonth(month: string, values: Partial<FakeCostPeriod>) {

@@ -33,6 +33,17 @@
   --env-preview-foreground: oklch(0.25 0.05 70);
   --env-production: oklch(0.55 0.22 27);
   --env-production-foreground: oklch(0.99 0 0);
+
+  /* Single categorical chart palette (guide A6, Step 3.3). */
+  --chart-1: oklch(0.54 0.17 252);
+  --chart-2: oklch(0.57 0.15 162);
+  --chart-3: oklch(0.66 0.17 62);
+  --chart-4: oklch(0.55 0.18 308);
+  --chart-5: oklch(0.58 0.19 24);
+  --chart-6: oklch(0.56 0.14 205);
+  --chart-7: oklch(0.60 0.15 120);
+  --chart-8: oklch(0.55 0.16 348);
+  --chart-reference: oklch(0.26 0.02 260);
 }
 
 :root[data-theme="dark"] {
@@ -55,6 +66,15 @@
   --info: oklch(0.74 0.14 250);
   --env-local: oklch(0.62 0 0);
   --env-local-foreground: oklch(0.15 0 0);
+  --chart-1: oklch(0.72 0.15 252);
+  --chart-2: oklch(0.74 0.14 162);
+  --chart-3: oklch(0.78 0.15 62);
+  --chart-4: oklch(0.73 0.16 308);
+  --chart-5: oklch(0.73 0.17 24);
+  --chart-6: oklch(0.74 0.13 205);
+  --chart-7: oklch(0.76 0.14 120);
+  --chart-8: oklch(0.74 0.15 348);
+  --chart-reference: oklch(0.92 0.02 260);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -78,6 +98,15 @@
     --info: oklch(0.74 0.14 250);
     --env-local: oklch(0.62 0 0);
     --env-local-foreground: oklch(0.15 0 0);
+    --chart-1: oklch(0.72 0.15 252);
+    --chart-2: oklch(0.74 0.14 162);
+    --chart-3: oklch(0.78 0.15 62);
+    --chart-4: oklch(0.73 0.16 308);
+    --chart-5: oklch(0.73 0.17 24);
+    --chart-6: oklch(0.74 0.13 205);
+    --chart-7: oklch(0.76 0.14 120);
+    --chart-8: oklch(0.74 0.15 348);
+    --chart-reference: oklch(0.92 0.02 260);
   }
 }
 

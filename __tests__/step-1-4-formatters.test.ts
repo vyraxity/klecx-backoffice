@@ -96,7 +96,7 @@ describe("parseTheme", () => {
 });
 
 describe("permission-filtered navigation", () => {
-  it("hides sections without screens yet and filters Admin links by permission", () => {
+  it("hides sections without screens yet and filters Admin and Costs links by permission", () => {
     for (const role of BUILT_IN_ROLES) {
       const sections = navFor(role.permissions);
       const groups = sections.map((s) => s.group);
@@ -110,9 +110,14 @@ describe("permission-filtered navigation", () => {
       // Operations → Feature switches (Step 6.1) needs features.read.
       const features = role.permissions.includes("features.read");
       expect(groups.includes("Operations")).toBe(features);
-      // Costs (Step 3.4): the P&L with costs.read, the rest with costs.manage.
+      // Costs: Step 3.3 (Summary, Explorer, Plans with costs.read; Top accounts
+      // with costs.accounts) and Step 3.4 (P&L with costs.read, the rest with costs.manage).
       const perms: readonly string[] = role.permissions;
       const costs = [
+        ...(perms.includes("costs.read")
+          ? ["/costs", "/costs/explorer", "/costs/plans"]
+          : []),
+        ...(perms.includes("costs.accounts") ? ["/costs/top-accounts"] : []),
         ...(perms.includes("costs.read") ? ["/costs/pnl"] : []),
         ...(perms.includes("costs.manage")
           ? ["/costs/vendors", "/costs/settings"]

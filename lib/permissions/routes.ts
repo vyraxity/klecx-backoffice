@@ -40,8 +40,14 @@ export const ROUTE_PERMISSIONS: Record<
   "/costs/vendors": "costs.manage",
   "/costs/vendors/[key]": "costs.manage",
   "/costs/settings": "costs.manage",
+  // Costs (Step 3.3).
+  "/costs": "costs.read",
+  "/costs/explorer": "costs.read",
+  "/costs/plans": "costs.read",
+  "/costs/top-accounts": "costs.accounts",
   // API routes (app/api/…/route.ts).
   "/api/audit/export": "admins.read",
+  "/api/costs/export": "costs.read",
 };
 
 /**
