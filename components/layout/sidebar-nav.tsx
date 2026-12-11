@@ -13,6 +13,7 @@ import {
   Plug,
   ScrollText,
   Shield,
+  ToggleLeft,
   Users,
   type LucideIcon,
 } from "lucide-react";
@@ -31,6 +32,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   "key-round": KeyRound,
   "scroll-text": ScrollText,
   plug: Plug,
+  "toggle-left": ToggleLeft,
 };
 
 export function isNavItemActive(pathname: string, href: string): boolean {

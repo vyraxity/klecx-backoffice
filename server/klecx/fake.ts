@@ -11,7 +11,10 @@ import {
 } from "@/server/klecx/token";
 import { patternToRegExp } from "@/lib/klecx/routes";
 import { klecxMetaSchema, type KlecxMeta } from "@/lib/schemas/klecx/meta";
-import type { KlecxFeatureState } from "@/lib/schemas/klecx/features";
+import type {
+  KlecxFeatureHistoryEntry,
+  KlecxFeatureState,
+} from "@/lib/schemas/klecx/features";
 import recorded from "@/lib/klecx/recorded-meta.json";
 
 /**
@@ -59,6 +62,7 @@ type RecordedRequest = {
 /** The fake's data, per route family. Reset by `fakeKlecx.reset()`. */
 type FakeState = {
   features: Map<string, KlecxFeatureState>;
+  featureHistory: KlecxFeatureHistoryEntry[];
   jtis: Map<string, number>;
   failures: { status: number; code: string; message: string }[];
   hangs: number;
@@ -74,6 +78,7 @@ function freshState(): FakeState {
         { key, enabled: true, disabledByEnv: false, paused: null },
       ])
     ),
+    featureHistory: [],
     jtis: new Map(),
     failures: [],
     hangs: 0,
@@ -93,7 +98,13 @@ type FakeContext = {
   /** The parsed JSON body (undefined when none). */
   body: unknown;
   /** The verified token claims (sub = the admin id, perms, reason…). */
-  claims: { sub: string; email: string; perms: string[]; reason?: string };
+  claims: {
+    sub: string;
+    email: string;
+    perms: string[];
+    rid?: string;
+    reason?: string;
+  };
   meta: KlecxMeta;
   audience: string;
 };
@@ -128,24 +139,71 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
 
   "GET /api/v1/admin/features": () => ok([...state.features.values()]),
 
+  "GET /api/v1/admin/features/history": ({ query }) => {
+    const keyParam = query.get("key") ?? undefined;
+    if (
+      keyParam !== undefined &&
+      !(FEATURE_KEYS as readonly string[]).includes(keyParam)
+    ) {
+      return fail(422, "validation_error", "Unknown feature switch key");
+    }
+    const rawLimit = query.get("limit");
+    let limit = 50;
+    if (rawLimit !== null) {
+      const n = Number(rawLimit);
+      if (!Number.isInteger(n) || n < 1 || n > 100) {
+        return fail(422, "validation_error", "Invalid limit");
+      }
+      limit = n;
+    }
+    const cursor = query.get("cursor") ?? undefined;
+    const filtered = state.featureHistory.filter(
+      (e) => !keyParam || e.key === keyParam
+    );
+    let startIndex = 0;
+    if (cursor) {
+      const idx = filtered.findIndex((e) => e.id === cursor);
+      if (idx >= 0) startIndex = idx + 1;
+    }
+    const page = filtered.slice(startIndex, startIndex + limit);
+    const hasMore = startIndex + limit < filtered.length;
+    return ok({
+      items: page,
+      nextCursor: hasMore && page.length > 0 ? page[page.length - 1]!.id : null,
+    });
+  },
+
   "PUT /api/v1/admin/features/:key": ({ params, body, claims }) => {
     const current = state.features.get(params.key!);
     if (!current) return fail(404, "not_found", "Feature not found");
     const parsed = featureBody.safeParse(body);
     if (!parsed.success) return fail(422, "validation_error", "Invalid input");
+    const now = new Date().toISOString();
+    const reason = parsed.data.reason?.trim() || null;
     const next: KlecxFeatureState = parsed.data.enabled
       ? { ...current, enabled: !current.disabledByEnv, paused: null }
       : {
           ...current,
           enabled: false,
           paused: {
-            reason: parsed.data.reason ?? null,
-            since: new Date().toISOString(),
+            reason,
+            since: now,
             byUserId: null,
             byAdminId: claims.sub,
           },
         };
     state.features.set(params.key!, next);
+    state.featureHistory.unshift({
+      id: randomUUID(),
+      key: params.key!,
+      action: parsed.data.enabled ? "FEATURE_RESUMED" : "FEATURE_PAUSED",
+      reason,
+      byAdminId: claims.sub,
+      byAdminEmail: claims.email,
+      byUserId: null,
+      backofficeRequestId: claims.rid ?? null,
+      createdAt: now,
+    });
     return ok(next);
   },
 };
@@ -170,6 +228,21 @@ export const fakeKlecx = {
   /** Serve another `meta` (null = the recorded one). */
   setMeta(meta: KlecxMeta | null) {
     state.meta = meta;
+  },
+  /** Mark a switch as disabled by `DISABLED_FEATURES` (or override its state) for tests. */
+  setFeatureState(key: string, patch: Partial<KlecxFeatureState>) {
+    const existing = state.features.get(key) ?? {
+      key,
+      enabled: true,
+      disabledByEnv: false,
+      paused: null,
+    };
+    const next: KlecxFeatureState = { ...existing, ...patch, key };
+    state.features.set(key, next);
+  },
+  /** Seed feature history entries (newest first) for tests. */
+  seedFeatureHistory(entries: readonly KlecxFeatureHistoryEntry[]) {
+    state.featureHistory = [...entries];
   },
   get requests(): readonly RecordedRequest[] {
     return state.requests;

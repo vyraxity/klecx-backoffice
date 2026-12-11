@@ -29,7 +29,8 @@ export type NavIconName =
   | "shield"
   | "key-round"
   | "scroll-text"
-  | "plug";
+  | "plug"
+  | "toggle-left";
 
 export type NavItem = {
   href: string;
@@ -38,6 +39,15 @@ export type NavItem = {
   /** Shown when the admin holds any of these; empty = everyone. */
   anyOf: readonly Permission[];
   icon?: NavIconName;
+};
+
+/** Operations → Feature switches (Step 6.1, `app/(console)/operations/features`). */
+export const FEATURE_SWITCHES_NAV_ITEM: NavItem = {
+  href: "/operations/features",
+  label: "Feature switches",
+  group: "Operations",
+  anyOf: ["features.read"],
+  icon: "toggle-left",
 };
 
 /** Admin → Connection (Step 2.2, `app/(console)/admin/connection`). */
@@ -57,6 +67,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     anyOf: [],
     icon: "layout-dashboard",
   },
+  FEATURE_SWITCHES_NAV_ITEM,
   {
     href: "/approvals",
     label: "Approvals",

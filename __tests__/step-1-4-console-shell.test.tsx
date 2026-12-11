@@ -74,14 +74,19 @@ describe("<ConsoleShell>", () => {
         ).toBeNull();
       }
 
+      if (role.permissions.includes("features.read")) {
+        expect(
+          within(sidebar).getByRole("link", { name: "Feature switches" })
+        ).toBeInTheDocument();
+      } else {
+        expect(
+          within(sidebar).queryByRole("link", { name: "Feature switches" })
+        ).toBeNull();
+        expect(within(sidebar).queryByText("Operations")).toBeNull();
+      }
+
       // Sections without screens yet are hidden.
-      for (const emptyGroup of [
-        "People",
-        "Support",
-        "Billing",
-        "Costs",
-        "Operations",
-      ]) {
+      for (const emptyGroup of ["People", "Support", "Billing", "Costs"]) {
         expect(within(sidebar).queryByText(emptyGroup)).toBeNull();
       }
     }

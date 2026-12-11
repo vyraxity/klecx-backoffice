@@ -8,6 +8,8 @@ import { PermissionsProvider } from "@/components/permissions/can";
 import { getEnv } from "@/server/env";
 import { SessionKeepAlive } from "@/components/auth/session-keep-alive";
 import { ConsoleShell } from "@/components/layout/console-shell";
+import { PausedFeaturesBanner } from "@/components/layout/paused-features-banner";
+import { getPausedFeaturesForBanner } from "@/server/services/features";
 import { signOutAction } from "./actions";
 
 /**
@@ -34,6 +36,14 @@ export default async function ConsoleLayout({
   ]);
   const nav = navFor(access.permissions);
   const initialTheme = parseTheme(cookieStore.get(THEME_COOKIE_NAME)?.value);
+  const pausedFeatures = access.permissions.has("features.read")
+    ? await getPausedFeaturesForBanner({
+        adminId: admin.id,
+        sessionId: admin.sessionId,
+        email: admin.email,
+        access,
+      })
+    : [];
 
   return (
     <PermissionsProvider permissions={[...access.permissions]}>
@@ -48,6 +58,11 @@ export default async function ConsoleLayout({
         }}
         nav={nav}
         signOutAction={signOutAction}
+        banner={
+          pausedFeatures.length > 0 ? (
+            <PausedFeaturesBanner paused={pausedFeatures} />
+          ) : undefined
+        }
       >
         {children}
       </ConsoleShell>
