@@ -110,17 +110,22 @@ describe("permission-filtered navigation", () => {
       expect(groups).not.toContain("Billing");
       expect(groups).not.toContain("Costs");
       expect(groups).not.toContain("Operations");
-      expect(hrefs).not.toContain(CONNECTION_NAV_ITEM.href);
-
       if (role.key === "owner" || role.key === "admin") {
-        expect(hrefs).toEqual(["/", "/approvals", "/admins", "/roles", "/audit"]);
+        expect(hrefs).toEqual([
+          "/",
+          "/approvals",
+          "/admins",
+          "/roles",
+          "/audit",
+          CONNECTION_NAV_ITEM.href,
+        ]);
       } else {
         expect(hrefs).toEqual(["/", "/approvals"]);
       }
     }
   });
 
-  it("provides a ready-to-add Connection nav entry requiring settings.manage for Step 2.2", () => {
+  it("lists Admin → Connection (Step 2.2) only for settings.manage", () => {
     expect(CONNECTION_NAV_ITEM).toMatchObject({
       href: "/admin/connection",
       label: "Connection",
@@ -128,9 +133,9 @@ describe("permission-filtered navigation", () => {
       anyOf: ["settings.manage"],
     });
 
-    const withConnection = [...NAV_ITEMS, CONNECTION_NAV_ITEM];
+    expect(NAV_ITEMS).toContain(CONNECTION_NAV_ITEM);
     for (const role of BUILT_IN_ROLES) {
-      const hrefs = navFor(role.permissions, withConnection).flatMap((s) =>
+      const hrefs = navFor(role.permissions).flatMap((s) =>
         s.items.map((i) => i.href)
       );
       const expectsConnection = role.permissions.includes("settings.manage");

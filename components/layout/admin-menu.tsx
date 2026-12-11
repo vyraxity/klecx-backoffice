@@ -39,8 +39,19 @@ export function AdminMenu({ admin, signOutAction }: AdminMenuProps) {
   const menuId = useId();
   const displayName = admin.name || admin.email;
 
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  const items = () => [
+    ...(menuRef.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ??
+      []),
+  ];
+
+  // Menu-button keyboard pattern: focus the first item on open, arrows /
+  // Home / End move between items, Escape closes and returns to the button.
   useEffect(() => {
     if (!open) return;
+    items()[0]?.focus();
     function onPointerDown(e: MouseEvent) {
       if (
         containerRef.current &&
@@ -50,7 +61,28 @@ export function AdminMenu({ admin, signOutAction }: AdminMenuProps) {
       }
     }
     function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setOpen(false);
+      if (e.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+        return;
+      }
+      if (e.key === "Tab") {
+        setOpen(false);
+        return;
+      }
+      const list = items();
+      if (list.length === 0) return;
+      const at = list.indexOf(document.activeElement as HTMLElement);
+      let next: number | null = null;
+      if (e.key === "ArrowDown") next = at < 0 ? 0 : (at + 1) % list.length;
+      else if (e.key === "ArrowUp")
+        next = at < 0 ? list.length - 1 : (at - 1 + list.length) % list.length;
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = list.length - 1;
+      if (next !== null) {
+        e.preventDefault();
+        list[next]!.focus();
+      }
     }
     document.addEventListener("mousedown", onPointerDown);
     document.addEventListener("keydown", onKeyDown);
@@ -63,11 +95,18 @@ export function AdminMenu({ admin, signOutAction }: AdminMenuProps) {
   return (
     <div ref={containerRef} className="relative">
       <button
+        ref={triggerRef}
         type="button"
         aria-haspopup="menu"
         aria-expanded={open}
         aria-controls={open ? menuId : undefined}
         onClick={() => setOpen((v) => !v)}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" && !open) {
+            e.preventDefault();
+            setOpen(true);
+          }
+        }}
         className="hover:bg-muted inline-flex h-9 items-center gap-2 rounded-md border px-2 text-sm transition-colors"
       >
         <span
@@ -90,6 +129,7 @@ export function AdminMenu({ admin, signOutAction }: AdminMenuProps) {
 
       {open ? (
         <div
+          ref={menuRef}
           id={menuId}
           role="menu"
           aria-label="Account menu"
@@ -113,6 +153,7 @@ export function AdminMenu({ admin, signOutAction }: AdminMenuProps) {
             <Link
               href="/account#profile"
               role="menuitem"
+              tabIndex={-1}
               onClick={() => setOpen(false)}
               className="hover:bg-muted flex items-center gap-2.5 px-3 py-2 text-sm transition-colors"
             >
@@ -125,6 +166,7 @@ export function AdminMenu({ admin, signOutAction }: AdminMenuProps) {
             <Link
               href="/account#two-factor"
               role="menuitem"
+              tabIndex={-1}
               onClick={() => setOpen(false)}
               className="hover:bg-muted flex items-center gap-2.5 px-3 py-2 text-sm transition-colors"
             >
@@ -137,6 +179,7 @@ export function AdminMenu({ admin, signOutAction }: AdminMenuProps) {
             <Link
               href="/account#sessions"
               role="menuitem"
+              tabIndex={-1}
               onClick={() => setOpen(false)}
               className="hover:bg-muted flex items-center gap-2.5 px-3 py-2 text-sm transition-colors"
             >
@@ -153,6 +196,7 @@ export function AdminMenu({ admin, signOutAction }: AdminMenuProps) {
               <button
                 type="submit"
                 role="menuitem"
+                tabIndex={-1}
                 className="hover:bg-muted text-danger flex w-full items-center gap-2.5 px-3 py-2 text-start text-sm transition-colors"
               >
                 <LogOut aria-hidden="true" className="h-4 w-4 shrink-0" />

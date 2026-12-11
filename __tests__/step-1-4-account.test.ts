@@ -23,6 +23,16 @@ describe("own account service (/account)", () => {
         userAgent: "Firefox on Linux",
       },
     });
+    // Past the 8 h limit from sign-in, even though its idle expiry is ahead.
+    await db.session.create({
+      data: {
+        id: "too-old-session",
+        userId: admin.id,
+        token: "tok-too-old",
+        createdAt: new Date(Date.now() - 9 * 60 * 60_000),
+        expiresAt: new Date(Date.now() + 30 * 60_000),
+      },
+    });
     await db.session.create({
       data: {
         id: "expired-session",

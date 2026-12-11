@@ -40,12 +40,7 @@ export type NavItem = {
   icon?: NavIconName;
 };
 
-/**
- * Ready-to-add nav entry for Step 2.2 (Klecx client and connection page).
- * Not included in `NAV_ITEMS` yet because the page doesn't exist until Step 2.2
- * merges (rule: a link exists only when its page works). Step 2.2 adds this
- * entry to `NAV_ITEMS`.
- */
+/** Admin → Connection (Step 2.2, `app/(console)/admin/connection`). */
 export const CONNECTION_NAV_ITEM: NavItem = {
   href: "/admin/connection",
   label: "Connection",
@@ -90,6 +85,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     anyOf: ["admins.read"],
     icon: "scroll-text",
   },
+  CONNECTION_NAV_ITEM,
 ];
 
 export type NavGroupSection = {

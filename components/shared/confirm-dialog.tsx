@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { FormError } from "@/components/auth/form-message";
 import { ReasonField } from "@/components/shared/reason-field";
+import { useModalFocus } from "@/lib/a11y/use-modal-focus";
 
 export type ConfirmDialogProps = {
   open: boolean;
@@ -55,6 +56,21 @@ export function ConfirmDialog({
   const descId = `${baseId}-desc`;
   const reasonId = `${baseId}-reason`;
   const phraseId = `${baseId}-phrase`;
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  // A new opening starts empty (a reason typed for an earlier attempt never
+  // carries over). Adjusted during render, as React recommends for props.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setReason("");
+      setTyped("");
+    }
+  }
+
+  // Focus moves into the dialog, stays there, and returns to the button that opened it.
+  useModalFocus(open, dialogRef, () => close());
 
   if (!open || typeof document === "undefined") return null;
 
@@ -78,13 +94,12 @@ export function ConfirmDialog({
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         aria-describedby={descId}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") close();
-        }}
+        tabIndex={-1}
         className="bg-background w-full max-w-md rounded-lg border p-5 shadow-lg"
       >
         <div className="flex items-start justify-between gap-3">
@@ -95,7 +110,7 @@ export function ConfirmDialog({
                 className="text-danger mt-0.5 h-5 w-5 shrink-0"
               />
             ) : null}
-            <h2 id={titleId} className="text-lg font-semibold leading-snug">
+            <h2 id={titleId} className="text-lg leading-snug font-semibold">
               {title}
             </h2>
           </div>
@@ -114,7 +129,7 @@ export function ConfirmDialog({
 
         <div id={descId} className="mt-3 space-y-2 text-sm">
           <div className="bg-muted rounded-md px-3 py-2">
-            <span className="text-muted-foreground text-xs font-medium uppercase tracking-wide">
+            <span className="text-muted-foreground text-xs font-medium tracking-wide uppercase">
               Target
             </span>
             <p className="mt-0.5 font-medium break-words">{target}</p>
@@ -143,7 +158,11 @@ export function ConfirmDialog({
           {confirmPhrase ? (
             <div className="flex flex-col gap-1.5">
               <Label htmlFor={phraseId}>
-                Type <code className="bg-muted rounded px-1 py-0.5 font-mono text-xs">{confirmPhrase}</code> to confirm
+                Type{" "}
+                <code className="bg-muted rounded px-1 py-0.5 font-mono text-xs">
+                  {confirmPhrase}
+                </code>{" "}
+                to confirm
               </Label>
               <Input
                 id={phraseId}

@@ -55,3 +55,37 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: "false"
+
+  # Optional (guide Step 2.2): the contract test against preview's live
+  # GET /api/v1/admin/meta. Runs only when the repository variable
+  # KLECX_CONTRACT_LIVE is "true" and the preview key is stored as the secrets
+  # PREVIEW_BACKOFFICE_SIGNING_KEY / PREVIEW_BACKOFFICE_KEY_ID (README.md,
+  # "Connecting to Klecx"). Never on pull requests from forks (no secrets there).
+  klecx-contract:
+    if: vars.KLECX_CONTRACT_LIVE == 'true' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    env:
+      # A preview backoffice, as far as the environment check goes. Dummy
+      # values except the four Klecx ones (the test touches no database, email or Redis).
+      APP_ENV: preview
+      APP_URL: https://backoffice-ci.invalid
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/backoffice_ci
+      BETTER_AUTH_SECRET: ci-dummy-auth-secret-at-least-32-chars!
+      RESEND_API_KEY: re_ci_dummy
+      EMAIL_FROM: ci@example.com
+      UPSTASH_REDIS_REST_URL: https://ci-dummy.upstash.invalid
+      UPSTASH_REDIS_REST_TOKEN: ci-dummy-token
+      KLECX_CONTRACT_LIVE: "true"
+      KLECX_API_URL: ${{ vars.KLECX_CONTRACT_API_URL || 'https://dev.klecx.com' }}
+      KLECX_AUDIENCE: klecx-preview
+      BACKOFFICE_SIGNING_KEY: ${{ secrets.PREVIEW_BACKOFFICE_SIGNING_KEY }}
+      BACKOFFICE_KEY_ID: ${{ secrets.PREVIEW_BACKOFFICE_KEY_ID }}
+      KLECX_PROTECTION_BYPASS: ${{ secrets.PREVIEW_KLECX_PROTECTION_BYPASS }}
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm test -- --ci __tests__/klecx-contract.test.ts

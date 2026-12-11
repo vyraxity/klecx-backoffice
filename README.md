@@ -96,7 +96,7 @@ Validated at start by `server/env.ts`: a missing or wrong value stops the app wi
 
 | Variable | Required | Example | Meaning |
 |---|---|---|---|
-| `APP_ENV` | yes | `local` | `local`, `preview` or `production`. Sets the environment badge (LOCAL grey, PREVIEW amber, PRODUCTION red) and, from Step 2.2, which Klecx it may talk to |
+| `APP_ENV` | yes | `local` | `local`, `preview` or `production`. Sets the environment badge (LOCAL grey, PREVIEW amber, PRODUCTION red) and which Klecx it may talk to (`KLECX_AUDIENCE` must be `klecx-<APP_ENV>`) |
 | `APP_URL` | yes | `http://localhost:3200` | This backoffice's own address. Must be `https://` on preview and production |
 | `DATABASE_URL` | yes | `postgresql://…/klecx_backoffice` | The backoffice's own database (never Klecx's). One per environment |
 | `DIRECT_URL` | no | `postgresql://…` | A direct (non-pooled) connection for migrations, when `DATABASE_URL` is a pooler |
@@ -108,6 +108,29 @@ Validated at start by `server/env.ts`: a missing or wrong value stops the app wi
 | `ALLOWED_ADMIN_EMAIL_DOMAINS` | no | `vyraxity.com,klecx.com` | Only these email domains can be invited or sign in. Empty = any |
 | `PWNED_PASSWORD_CHECK` | no | `false` | `false` turns off the breached-password check (on by default, off under Jest) |
 | `LOG_LEVEL` | no | `info` | `fatal` … `trace` or `silent` (default `info`; `silent` under Jest) |
+| `KLECX_API_URL` | with the next three | `https://dev.klecx.com` | The Klecx this backoffice manages (`https://` on preview and production). Without the four Klecx variables the console runs and Admin → Connection says "not configured" |
+| `KLECX_AUDIENCE` | with `KLECX_API_URL` | `klecx-preview` | The audience of the admin tokens: `klecx-local`, `klecx-preview` or `klecx-production`, matching `APP_ENV` and Klecx's `BACKOFFICE_AUDIENCE` |
+| `BACKOFFICE_SIGNING_KEY` | with `KLECX_API_URL` | (private JWK) | The private Ed25519 key that signs every call to Klecx, printed by Klecx's `scripts/generate-signing-key.mjs`. **Secret.** One per environment (Vercel: Preview scoped to `dev`, and Production) |
+| `BACKOFFICE_KEY_ID` | with `KLECX_API_URL` | `bo-preview-20261211-a1b2c3` | That key's id (`kid`), printed with it |
+| `KLECX_PROTECTION_BYPASS` | no | (secret) | Vercel's "Protection Bypass for Automation" secret of the **Klecx** deployment, sent as `x-vercel-protection-bypass` while its deployment protection is on |
+| `KLECX_FAKE` | no | `true` | Local only (refused on preview and production): talk to the in-process fake Klecx (`server/klecx/fake.ts`) instead, for tests and Playwright. Signs with a throwaway key when no key is set |
+
+## Connecting to Klecx
+
+The backoffice never reads Klecx's database: every Klecx screen calls Klecx's admin API (`/api/v1/admin/*`) through `server/klecx/client.ts`, with a token signed for that one request (guide A2; Klecx's side is `docs/admin-api.md` there). **Admin → Connection** (`settings.manage`) makes one such call and shows the result.
+
+For each environment (local, preview, production), once:
+
+1. In the **Klecx** repository: `node scripts/generate-signing-key.mjs <local|preview|production>`. It prints three lines. Don't paste them anywhere but the settings below.
+2. **Backoffice** settings (Vercel → klecx-backoffice → Settings → Environment Variables; for preview choose **Preview** and the branch **`dev`**; locally `.env.local`): `BACKOFFICE_SIGNING_KEY`, `BACKOFFICE_KEY_ID`, plus `KLECX_API_URL` and `KLECX_AUDIENCE` (`http://localhost:3000` + `klecx-local`, `https://dev.klecx.com` + `klecx-preview`, `https://klecx.com` + `klecx-production`).
+3. **Klecx** settings (same environment and branch scope): `BACKOFFICE_PUBLIC_KEYS` (the printed array) and `BACKOFFICE_AUDIENCE` (the same audience).
+4. Redeploy both, open Admin → Connection: it should say **Connected**, show Klecx's commit and a passing contract check.
+
+If Klecx's deployment has Vercel's deployment protection on, also set `KLECX_PROTECTION_BYPASS` (Klecx project → Settings → Deployment Protection → Protection Bypass for Automation). Key rotation: Klecx's `docs/admin-api.md`, "Keys".
+
+**Calling a new Klecx route** (later steps): add it to `KLECX_ROUTES` (`lib/klecx/routes.ts`) with its permission, its answer's schema to `lib/schemas/klecx/`, and a behaviour to the fake if tests need one; then call `klecx.get(path, schema)` or `klecx.post|put|patch(path, body, schema, { idempotencyKey, reason, audit })` from a service that has checked the permission. The contract test (`__tests__/klecx-contract.test.ts`) runs against `lib/klecx/recorded-meta.json`; re-record it when Klecx's admin routes change (instructions in the test).
+
+**Optional CI check against preview's live `meta`** (job `klecx-contract` in `.github/workflows/ci.yml`, off by default): GitHub → the repository → Settings → Secrets and variables → Actions → add the secrets `PREVIEW_BACKOFFICE_SIGNING_KEY` and `PREVIEW_BACKOFFICE_KEY_ID` (the preview key pair's private half and id; optionally `PREVIEW_KLECX_PROTECTION_BYPASS`), then the variable `KLECX_CONTRACT_LIVE` = `true` (and `KLECX_CONTRACT_API_URL` if preview isn't `https://dev.klecx.com`).
 
 ## Environments
 

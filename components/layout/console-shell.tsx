@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
 import type { AppEnv } from "@/lib/env/app-env";
@@ -12,6 +12,7 @@ import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { ThemeSwitcher } from "@/components/layout/theme-switcher";
 import { GlobalSearchPlaceholder } from "@/components/layout/global-search";
 import { AdminMenu } from "@/components/layout/admin-menu";
+import { useModalFocus } from "@/lib/a11y/use-modal-focus";
 
 export type ConsoleShellProps = {
   env: AppEnv;
@@ -43,15 +44,10 @@ export function ConsoleShell({
   children,
 }: ConsoleShellProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
-
-  useEffect(() => {
-    if (!mobileOpen) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") setMobileOpen(false);
-    }
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [mobileOpen]);
+  const drawerRef = useRef<HTMLDivElement>(null);
+  // Focus moves into the drawer (its close button), stays there, Escape
+  // closes it, and focus returns to the menu button.
+  useModalFocus(mobileOpen, drawerRef, () => setMobileOpen(false));
 
   return (
     <div className="flex min-h-dvh">
@@ -91,6 +87,7 @@ export function ConsoleShell({
           className="fixed inset-0 z-50 flex bg-black/50 lg:hidden"
         >
           <div
+            ref={drawerRef}
             role="dialog"
             aria-modal="true"
             aria-label="Navigation menu"
@@ -109,6 +106,7 @@ export function ConsoleShell({
                 variant="ghost"
                 size="icon"
                 aria-label="Close navigation menu"
+                data-autofocus
                 onClick={() => setMobileOpen(false)}
               >
                 <X aria-hidden="true" className="h-4 w-4" />

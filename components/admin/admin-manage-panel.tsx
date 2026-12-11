@@ -282,8 +282,12 @@ function ConfirmedAction(props: {
         pending={pending}
         error={error}
         onConfirm={(reason) => {
-          setOpen(false);
-          run(() => props.action(reason));
+          // The dialog stays open until the action is done, so a refusal's
+          // message is shown in it (and a step-up prompt opens above it).
+          run(
+            () => props.action(reason),
+            () => setOpen(false)
+          );
         }}
       />
     </Section>

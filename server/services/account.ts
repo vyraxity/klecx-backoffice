@@ -3,6 +3,7 @@ import { db } from "@/server/db/client";
 import { endAllSessions } from "@/server/auth/session";
 import { audit } from "@/server/audit";
 import { hasFreshStepUp, type Actor } from "@/server/authz/permissions";
+import { SESSION_MAX_AGE_SECONDS } from "@/lib/auth/policy";
 
 export type OwnSessionItem = {
   id: string;
@@ -47,7 +48,14 @@ export async function getOwnAccount(
           orderBy: { grantedAt: "asc" },
         },
         sessions: {
-          where: { expiresAt: { gt: now } },
+          // Still usable: not idle-expired, and within the 8 h limit from
+          // sign-in (getAdminSession() refuses older ones whatever expiresAt says).
+          where: {
+            expiresAt: { gt: now },
+            createdAt: {
+              gt: new Date(now.getTime() - SESSION_MAX_AGE_SECONDS * 1000),
+            },
+          },
           select: {
             id: true,
             createdAt: true,

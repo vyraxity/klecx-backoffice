@@ -223,7 +223,10 @@ describe("navigation", () => {
       "Admins",
       "Roles",
       "Audit log",
+      "Connection",
     ]);
+    // Step 2.2: Admin → Connection needs settings.manage.
+    expect(labels(A3_ROLES.operations!.permissions)).not.toContain("Connection");
     expect(labels(A3_ROLES.support!.permissions)).toEqual([
       "Overview",
       "Approvals",
