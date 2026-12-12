@@ -38,6 +38,12 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     path: "/api/v1/admin/users/reserved-username-conflicts",
     permission: "users.read",
   },
+  // Step 4.4 (before `users/:id`, like Klecx's list).
+  {
+    method: "GET",
+    path: "/api/v1/admin/users/purged",
+    permission: "users.read",
+  },
   { method: "GET", path: "/api/v1/admin/users/:id", permission: "users.read" },
   {
     method: "GET",
@@ -99,6 +105,32 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     method: "POST",
     path: "/api/v1/admin/users/:id/rename-username",
     permission: "users.profile",
+  },
+  // Step 4.4.
+  {
+    method: "GET",
+    path: "/api/v1/admin/deletions",
+    permission: "users.deletion",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/users/:id/restore",
+    permission: "users.deletion",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/users/:id/exports",
+    permission: "exports.manage",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/users/:id/exports/allow-extra",
+    permission: "exports.manage",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/exports/:id/rerun",
+    permission: "exports.manage",
   },
   {
     method: "GET",
