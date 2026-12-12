@@ -655,6 +655,96 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
     return ok({ approvalId: claims.approvalId, items: u.sessions });
   },
 
+  // ── Step 4.2: account actions (the fake changes its copy of the person
+  // and adds an audit row like Klecx's, with the token's reason) ──────────
+  "POST /api/v1/admin/users/:id/suspend": ({ params, body, claims }) =>
+    actOn(params.id!, claims, "ADMIN_SUSPEND_USER", (d) => {
+      const b = body as { reason?: string; freezeCredits?: boolean } | undefined;
+      const now = new Date().toISOString();
+      d.state.suspendedAt = d.state.suspendedAt ?? now;
+      d.state.suspendedReason = b?.reason ?? null;
+      if (b?.freezeCredits && !d.state.creditsFrozenAt) {
+        d.state.creditsFrozenAt = now;
+        d.state.creditsFrozenReason = b.reason ?? null;
+      }
+      d.account.activeSessions = 0;
+      return { suspendedAt: d.state.suspendedAt, creditsFrozen: Boolean(b?.freezeCredits) };
+    }),
+  "POST /api/v1/admin/users/:id/unsuspend": ({ params, claims }) =>
+    actOn(params.id!, claims, "ADMIN_UNSUSPEND_USER", (d) => {
+      d.state.suspendedAt = null;
+      d.state.suspendedReason = null;
+      return { ok: true };
+    }),
+  "POST /api/v1/admin/users/:id/freeze-credits": ({ params, body, claims }) =>
+    actOn(params.id!, claims, "ADMIN_FREEZE_CREDITS", (d) => {
+      d.state.creditsFrozenAt = new Date().toISOString();
+      d.state.creditsFrozenReason = (body as { reason?: string })?.reason ?? null;
+      return { ok: true };
+    }),
+  "POST /api/v1/admin/users/:id/unfreeze-credits": ({ params, claims }) =>
+    actOn(params.id!, claims, "ADMIN_UNFREEZE_CREDITS", (d) => {
+      d.state.creditsFrozenAt = null;
+      d.state.creditsFrozenReason = null;
+      return { ok: true };
+    }),
+  "POST /api/v1/admin/users/:id/reset-username-limit": ({ params, claims }) =>
+    actOn(params.id!, claims, "ADMIN_RESET_USERNAME_LIMIT", (d) => {
+      d.state.usernameChangeCount = 0;
+      return { success: true };
+    }),
+  "POST /api/v1/admin/users/:id/rename-username": ({ params, body, claims }) => {
+    const username = String((body as { username?: unknown })?.username ?? "").trim().toLowerCase();
+    if (!/^[a-z][a-z0-9_]{2,29}$/.test(username) || RESERVED_GROUP_NAMES.includes(username))
+      return fail(400, "invalid_username", "This username is reserved.");
+    const u = state.users.get(params.id!);
+    if (!u) return fail(404, "not_found", "User not found");
+    if (u.detail.state.deletedAt) return fail(409, "account_deleted", "This account is deleted");
+    if (u.detail.profile.username === username)
+      return fail(409, "same_username", "That is already the username");
+    for (const [id, other] of state.users)
+      if (id !== params.id && other.detail.profile.username === username)
+        return fail(409, "username_taken", "Username is already taken.");
+    return actOn(params.id!, claims, "ADMIN_RENAME_USERNAME", (d) => {
+      const previous = d.profile.username;
+      d.profile.username = username;
+      return { previous, username };
+    });
+  },
+  "POST /api/v1/admin/users/:id/reset-two-factor": ({ params, body, claims }) => {
+    const identityCheck = String((body as { identityCheck?: unknown })?.identityCheck ?? "").trim();
+    if (identityCheck.length < 10 || identityCheck.length > 1000)
+      return fail(422, "validation_error", "identityCheck is required");
+    return actOn(params.id!, claims, "ADMIN_RESET_TWO_FACTOR", (d) => {
+      const wasEnabled = d.state.twoFactorEnabled;
+      d.state.twoFactorEnabled = false;
+      d.state.twoFactorLockedUntil = null;
+      return { ok: true, wasEnabled };
+    });
+  },
+  "POST /api/v1/admin/users/:id/revoke-sessions": ({ params, claims }) =>
+    actOn(params.id!, claims, "ADMIN_REVOKE_SESSIONS", (d) => {
+      const revoked = d.account.activeSessions;
+      d.account.activeSessions = 0;
+      return { revoked };
+    }),
+  "GET /api/v1/admin/users/reserved-username-conflicts": () => {
+    const items = [...state.users.values()]
+      .filter(
+        (u) =>
+          !u.detail.state.deletedAt &&
+          u.detail.profile.username !== null &&
+          RESERVED_GROUP_NAMES.includes(u.detail.profile.username)
+      )
+      .map((u) => ({
+        id: u.detail.id,
+        username: u.detail.profile.username,
+        reservedName: u.detail.profile.username!,
+        createdAt: u.detail.createdAt,
+      }));
+    return ok({ checked: RESERVED_GROUP_NAMES.length, items });
+  },
+
   "GET /api/v1/admin/users/:id/costs": ({ params, query }) => {
     const u = state.users.get(params.id!);
     if (!u) return fail(404, "not_found", "User not found");
@@ -665,6 +755,38 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
     );
   },
 };
+
+/** Klecx's `RESERVED_FOR_GROUP_MENTIONS` (lib/username.ts there), for the fake only. */
+const RESERVED_GROUP_NAMES = [
+  "all", "everyone", "here", "owner", "owners", "admins", "editor", "editors",
+  "commenter", "commenters", "viewer", "viewers", "member", "members", "team",
+  "group", "guest", "guests", "ai", "assistant", "moderator",
+];
+
+/** Step 4.2: apply an admin action to a fake person and record it like Klecx's `audit_logs`. */
+function actOn(
+  userId: string,
+  claims: FakeContext["claims"],
+  action: string,
+  change: (detail: KlecxUserDetail) => unknown
+): FakeResult {
+  const u = state.users.get(userId);
+  if (!u) return fail(404, "not_found", "User not found");
+  const data = change(u.detail);
+  u.audit.unshift({
+    id: `fake-audit-${randomUUID().slice(0, 12)}`,
+    createdAt: new Date().toISOString(),
+    action,
+    actorType: "ADMIN",
+    actorUserId: null,
+    adminId: claims.sub,
+    adminEmail: claims.email,
+    targetId: userId,
+    reason: claims.reason ?? null,
+    ids: {},
+  });
+  return ok(data);
+}
 
 export const fakeKlecx = {
   /** Back to the initial state (every feature on, no queued failures). */
@@ -772,6 +894,7 @@ function defaultUserDetail(id: string): KlecxUserDetail {
       creditsFrozenReason: null,
       twoFactorEnabled: false,
       twoFactorLockedUntil: null,
+      usernameChangeCount: 1,
     },
     signInMethods: ["credential"],
     subscription: null,

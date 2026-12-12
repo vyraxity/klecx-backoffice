@@ -35,7 +35,8 @@ export type NavIconName =
   | "plug"
   | "toggle-left"
   | "receipt"
-  | "sliders";
+  | "sliders"
+  | "at-sign";
 
 export type NavItem = {
   href: string;
@@ -46,6 +47,8 @@ export type NavItem = {
   icon?: NavIconName;
   /** Match only the exact pathname (prevents `/costs` from highlighting on `/costs/explorer`). */
   exact?: boolean;
+  /** Paths under `href` that belong to another item (Step 4.2: `/people/reserved-usernames` isn't "People"). */
+  exclude?: readonly string[];
 };
 
 /** Operations → Feature switches (Step 6.1, `app/(console)/operations/features`). */
@@ -80,6 +83,15 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "People",
     anyOf: ["users.read"],
     icon: "users",
+    exclude: ["/people/reserved-usernames"],
+  },
+  // Step 4.2.
+  {
+    href: "/people/reserved-usernames",
+    label: "Reserved usernames",
+    group: "People",
+    anyOf: ["users.read"],
+    icon: "at-sign",
   },
   // Costs: Steps 3.3 (Summary, Explorer, Plans, Top accounts) and 3.4.
   {

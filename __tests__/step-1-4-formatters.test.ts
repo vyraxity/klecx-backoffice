@@ -129,6 +129,7 @@ describe("permission-filtered navigation", () => {
         expect(hrefs.filter((h) => !h.startsWith("/costs"))).toEqual([
           "/",
           "/people",
+          "/people/reserved-usernames",
           "/operations/features",
           "/approvals",
           "/admins",
@@ -139,7 +140,7 @@ describe("permission-filtered navigation", () => {
       } else {
         expect(hrefs.filter((h) => !h.startsWith("/costs"))).toEqual([
           "/",
-          ...(people ? ["/people"] : []),
+          ...(people ? ["/people", "/people/reserved-usernames"] : []),
           ...(features ? ["/operations/features"] : []),
           "/approvals",
         ]);

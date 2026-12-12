@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "vyraxity/klecx step/bo-6-1-feature-history (ADMIN_ROUTES, 2026-12-11; includes Step 4.1 and the Step 3.2 cost routes)",
+  "recordedFrom": "vyraxity/klecx step/bo-4-2-account-actions (ADMIN_ROUTES, 2026-12-12; includes Steps 3.2, 4.1, 4.2 and 6.1)",
   "meta": {
     "environment": "klecx-local",
     "version": null,
@@ -51,6 +51,11 @@
       },
       {
         "method": "GET",
+        "path": "/api/v1/admin/users/reserved-username-conflicts",
+        "permission": "users.read"
+      },
+      {
+        "method": "GET",
         "path": "/api/v1/admin/users/:id",
         "permission": "users.read"
       },
@@ -97,6 +102,16 @@
       {
         "method": "POST",
         "path": "/api/v1/admin/users/:id/reset-username-limit",
+        "permission": "users.profile"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/users/:id/revoke-sessions",
+        "permission": "users.security"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/users/:id/rename-username",
         "permission": "users.profile"
       },
       {

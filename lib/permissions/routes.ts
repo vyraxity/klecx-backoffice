@@ -32,6 +32,8 @@ export const ROUTE_PERMISSIONS: Record<
   // Step 4.1: people. The person layout needs users.read or costs.accounts;
   // each tab checks its own permission.
   "/people": "users.read",
+  // Step 4.2.
+  "/people/reserved-usernames": "users.read",
   "/people/[userId]": "users.read",
   "/people/[userId]/costs": "costs.accounts",
   "/people/[userId]/audit": "users.read",
