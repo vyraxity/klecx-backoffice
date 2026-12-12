@@ -7,6 +7,8 @@ import { KlecxErrorBox } from "@/components/people/klecx-error";
 import { PersonStatusBadges } from "@/components/people/person-status";
 import { PersonTabs } from "@/components/people/person-tabs";
 import { NotesPanel } from "@/components/people/notes-panel";
+import { AccountActionsMenu } from "@/components/people/account-actions-menu";
+import { accountActionsFor } from "@/lib/people/account-actions";
 import { loadActor, loadPerson } from "./load";
 
 /**
@@ -32,6 +34,18 @@ export default async function PersonLayout({
   ]);
   const p = person?.data;
   const title = p ? (p.profile.name ?? p.profile.email) : `Person ${userId}`;
+  // Step 4.2: the Actions menu (each action only with its permission).
+  const actionKinds = p
+    ? accountActionsFor(access.permissions, {
+        deleted: p.state.deletedAt !== null,
+        suspended: p.state.suspendedAt !== null,
+        creditsFrozen: p.state.creditsFrozenAt !== null,
+        hasCreditAccount: p.credits !== null,
+        twoFactorEnabled: p.state.twoFactorEnabled,
+        activeSessions: p.account.activeSessions,
+        usernameChangeCount: p.state.usernameChangeCount,
+      }).map((a) => a.kind)
+    : [];
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
@@ -51,6 +65,15 @@ export default async function PersonLayout({
                 .filter(Boolean)
                 .join(" · ") || undefined
             : undefined
+        }
+        actions={
+          actionKinds.length > 0 ? (
+            <AccountActionsMenu
+              userId={userId}
+              target={`${p!.profile.email} · ${userId}`}
+              kinds={actionKinds}
+            />
+          ) : undefined
         }
         badge={
           p ? (

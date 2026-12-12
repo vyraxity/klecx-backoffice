@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -28,6 +28,12 @@ export type ConfirmDialogProps = {
   pending?: boolean;
   error?: string | null;
   onConfirm: (reason: string) => void | Promise<void>;
+  /** Extra fields shown above the reason (Step 4.2: a checkbox, a new username, an identity-check note). */
+  children?: ReactNode;
+  /** False while those extra fields aren't valid yet (default `true`). */
+  fieldsValid?: boolean;
+  /** Shortest accepted reason (default 1 character). */
+  reasonMinLength?: number;
 };
 
 /**
@@ -48,6 +54,9 @@ export function ConfirmDialog({
   pending = false,
   error = null,
   onConfirm,
+  children,
+  fieldsValid = true,
+  reasonMinLength = 1,
 }: ConfirmDialogProps) {
   const [reason, setReason] = useState("");
   const [typed, setTyped] = useState("");
@@ -74,9 +83,9 @@ export function ConfirmDialog({
 
   if (!open || typeof document === "undefined") return null;
 
-  const reasonOk = !requireReason || reason.trim().length > 0;
+  const reasonOk = !requireReason || reason.trim().length >= reasonMinLength;
   const phraseOk = !confirmPhrase || typed.trim() === confirmPhrase;
-  const canConfirm = !pending && reasonOk && phraseOk;
+  const canConfirm = !pending && reasonOk && phraseOk && fieldsValid;
 
   function close() {
     if (pending) return;
@@ -146,6 +155,8 @@ export function ConfirmDialog({
             void onConfirm(reason.trim());
           }}
         >
+          {children}
+
           {requireReason ? (
             <ReasonField
               id={reasonId}

@@ -84,6 +84,11 @@ export const klecxUserDetailSchema = z.object({
     creditsFrozenReason: z.string().max(500).nullable(),
     twoFactorEnabled: z.boolean(),
     twoFactorLockedUntil: iso.nullable(),
+    /**
+     * Step 4.2: username changes used (a person may change it once). Optional
+     * so the page still loads against a Klecx without Step 4.2.
+     */
+    usernameChangeCount: z.number().int().min(0).optional(),
   }),
   signInMethods: z.array(z.string().max(50)).nullable(),
   subscription: z

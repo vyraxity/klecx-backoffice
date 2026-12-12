@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Activity,
+  AtSign,
   BarChart3,
   CheckCircle2,
   CreditCard,
@@ -43,14 +44,18 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   receipt: Receipt,
   sliders: SlidersHorizontal,
   "toggle-left": ToggleLeft,
+  "at-sign": AtSign,
 };
 
 export function isNavItemActive(
   pathname: string,
   href: string,
-  exact = false
+  exact = false,
+  exclude: readonly string[] = []
 ): boolean {
   if (href === "/" || exact) return pathname === href;
+  if (exclude.some((x) => pathname === x || pathname.startsWith(`${x}/`)))
+    return false;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
@@ -80,7 +85,7 @@ export function SidebarNav({
             </p>
             <ul className="space-y-0.5">
               {section.items.map((item) => {
-                const active = isNavItemActive(pathname, item.href, item.exact);
+                const active = isNavItemActive(pathname, item.href, item.exact, item.exclude);
                 const Icon = item.icon ? ICONS[item.icon] : null;
                 return (
                   <li key={item.href}>

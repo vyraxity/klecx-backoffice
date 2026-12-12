@@ -220,6 +220,7 @@ describe("navigation", () => {
     expect(labels(A3_ROLES.owner!.permissions)).toEqual([
       "Overview",
       "People",
+      "Reserved usernames",
       "Summary",
       "Explorer",
       "Plans",
@@ -248,6 +249,7 @@ describe("navigation", () => {
     expect(labels(A3_ROLES.support!.permissions)).toEqual([
       "Overview",
       "People",
+      "Reserved usernames",
       "Feature switches",
       "Approvals",
     ]);

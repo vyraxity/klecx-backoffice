@@ -32,6 +32,12 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     path: "/api/v1/admin/users/search",
     permission: "users.read",
   },
+  // Step 4.2 (before `users/:id` for the same reason).
+  {
+    method: "GET",
+    path: "/api/v1/admin/users/reserved-username-conflicts",
+    permission: "users.read",
+  },
   { method: "GET", path: "/api/v1/admin/users/:id", permission: "users.read" },
   {
     method: "GET",
@@ -81,6 +87,17 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
   {
     method: "POST",
     path: "/api/v1/admin/users/:id/reset-username-limit",
+    permission: "users.profile",
+  },
+  // Step 4.2 — account actions.
+  {
+    method: "POST",
+    path: "/api/v1/admin/users/:id/revoke-sessions",
+    permission: "users.security",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/users/:id/rename-username",
     permission: "users.profile",
   },
   // Step 4.3 — account access recovery (the Recovery panel).
