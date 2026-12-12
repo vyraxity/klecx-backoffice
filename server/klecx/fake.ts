@@ -43,6 +43,7 @@ import type {
   KlecxUserSearchResult,
 } from "@/lib/schemas/klecx/users";
 import recorded from "@/lib/klecx/recorded-meta.json";
+import type { KlecxDataExport } from "@/lib/schemas/klecx/deletions";
 
 /**
  * An in-process fake of Klecx's admin API (Step 2.2), for tests and local
@@ -119,6 +120,10 @@ type FakeState = {
   costMonths: Map<string, Partial<FakeCostPeriod>>;
   /** Step 3.4: stored bytes captured per day (yyyy-mm-dd). */
   storedBytes: Map<string, number>;
+  /** Step 4.4: data exports per person, and whether one extra is allowed. */
+  exports: Map<string, { exports: KlecxDataExport[]; extraAllowed: boolean }>;
+  /** Step 4.4: the last failed erase per person (code, time). */
+  deletionErrors: Map<string, { code: string; at: string }>;
 };
 
 /** The numeric fields of Klecx's `/costs/summary` period (Step 3.2). */
@@ -149,7 +154,10 @@ function freshState(): FakeState {
         { key, enabled: true, disabledByEnv: false, paused: null },
       ])
     ),
-    users: new Map([[DEMO_USER_ID, demoUser()]]),
+    users: new Map([
+      [DEMO_USER_ID, demoUser()],
+      [DEMO_DELETED_USER_ID, demoDeletedUser()],
+    ]),
     featureHistory: [],
     jtis: new Map(),
     failures: [],
@@ -159,6 +167,8 @@ function freshState(): FakeState {
     requests: [],
     costMonths: new Map(),
     storedBytes: new Map(),
+    exports: new Map([[DEMO_USER_ID, demoExports()]]),
+    deletionErrors: new Map(),
   };
 }
 
@@ -226,6 +236,44 @@ function fakeCostPeriod(range: { from: string; to: string; days: number }) {
  * `/people/usr_demo`.
  */
 export const DEMO_USER_ID = "usr_demo";
+
+/** Step 4.4: a deleted demo person, for People → Deletions in local walkthroughs. */
+export const DEMO_DELETED_USER_ID = "usr_demo_deleted";
+
+function demoDeletedUser(): FakeUser {
+  const now = Date.now();
+  const detail = defaultUserDetail(DEMO_DELETED_USER_ID);
+  return {
+    detail: {
+      ...detail,
+      profile: { name: "Left Recently", email: "left.recently@example.com", emailMasked: false, username: "leftrecently" },
+      state: {
+        ...detail.state,
+        deletedAt: new Date(now - 3 * 86_400_000).toISOString(),
+        deletion: {
+          requestedAt: new Date(now - 3 * 86_400_000).toISOString(),
+          purgeAfter: new Date(now + 27 * 86_400_000).toISOString(),
+          purgedAt: null,
+        },
+      },
+    },
+    audit: [],
+    sessions: [],
+  };
+}
+
+/** Step 4.4: the demo person's exports (one failed, one ready). */
+function demoExports(): { exports: KlecxDataExport[]; extraAllowed: boolean } {
+  const now = Date.now();
+  const at = (h: number) => new Date(now - h * 3_600_000).toISOString();
+  return {
+    extraAllowed: false,
+    exports: [
+      { id: "exp_demo_ready", status: "READY", bytes: 4_812_334, filesIncluded: 12, filesSkipped: 1, errorCode: null, createdAt: at(5), finishedAt: at(4.9), expiresAt: at(-19) },
+      { id: "exp_demo_failed", status: "FAILED", bytes: null, filesIncluded: 0, filesSkipped: 0, errorCode: "build_failed", createdAt: at(30), finishedAt: at(29.9), expiresAt: null },
+    ],
+  };
+}
 
 function demoUser(): FakeUser {
   const now = Date.now();
@@ -745,6 +793,120 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
     return ok({ checked: RESERVED_GROUP_NAMES.length, items });
   },
 
+  // Step 4.4 — deletions and data exports.
+  "GET /api/v1/admin/deletions": ({ query }) => {
+    const status = query.get("status");
+    const items = [...state.users.values()]
+      .filter((u) => u.detail.state.deletion !== null)
+      .map((u) => {
+        const d = u.detail.state.deletion!;
+        const err = d.purgedAt ? undefined : state.deletionErrors.get(u.detail.id);
+        return {
+          userId: u.detail.id,
+          status: d.purgedAt ? "purged" : err ? "failed" : "pending",
+          requestedAt: d.requestedAt,
+          purgeAfter: d.purgeAfter,
+          purgedAt: d.purgedAt,
+          lastErrorCode: err?.code ?? null,
+          lastAttemptAt: err?.at ?? (d.purgedAt ? d.purgedAt : null),
+        };
+      })
+      .filter((i) => !status || i.status === status)
+      .sort((a, b) => b.requestedAt.localeCompare(a.requestedAt));
+    return ok({ items, nextCursor: null });
+  },
+  "POST /api/v1/admin/users/:id/restore": ({ params, body, claims }) => {
+    const identityCheck = String((body as { identityCheck?: unknown })?.identityCheck ?? "").trim();
+    if (identityCheck.length < 10 || identityCheck.length > 1000)
+      return fail(422, "validation_error", "identityCheck is required");
+    const u = state.users.get(params.id!);
+    const d = u?.detail.state.deletion;
+    if (!u || !d || !u.detail.state.deletedAt) return fail(404, "not_found", "Account deletion not found");
+    if (d.purgedAt) return fail(409, "account_purged", "This account was already erased");
+    if (state.deletionErrors.has(params.id!))
+      return fail(409, "purge_started", "An erase of this account was started; it can't be restored");
+    if (Date.parse(d.purgeAfter) <= Date.now())
+      return fail(409, "restore_window_over", "The account's restore period is over");
+    return actOn(params.id!, claims, "ADMIN_RESTORE_ACCOUNT", (detail) => {
+      detail.state.deletedAt = null;
+      detail.state.deletion = null;
+      return { restored: true };
+    });
+  },
+  "POST /api/v1/admin/users/:id/purge-deleted": ({ params, body, claims }) => {
+    const u = state.users.get(params.id!);
+    const d = u?.detail.state.deletion;
+    if (!u || !d || !u.detail.state.deletedAt) return fail(404, "not_found", "Account deletion not found");
+    if (d.purgedAt) return ok({ purged: false });
+    const force = Boolean((body as { force?: unknown })?.force);
+    if (!force && Date.parse(d.purgeAfter) > Date.now())
+      return fail(409, "purge_not_due", "The account's grace period hasn't ended");
+    return actOn(params.id!, claims, "ADMIN_PURGE_DELETED_ACCOUNT", (detail) => {
+      detail.state.deletion = { ...d, purgedAt: new Date().toISOString() };
+      detail.profile = { name: "Deleted user", email: `deleted+${detail.id}@deleted.invalid`, emailMasked: false, username: null };
+      state.deletionErrors.delete(detail.id);
+      state.exports.delete(detail.id);
+      return { purged: true };
+    });
+  },
+  "GET /api/v1/admin/users/purged": ({ query }) => {
+    const since = Date.parse(query.get("since") ?? "");
+    if (Number.isNaN(since)) return fail(422, "validation_error", "since must be a date");
+    const items = [...state.users.values()]
+      .map((u) => ({ id: u.detail.id, purgedAt: u.detail.state.deletion?.purgedAt ?? null }))
+      .filter((i): i is { id: string; purgedAt: string } => i.purgedAt !== null && Date.parse(i.purgedAt) >= since)
+      .sort((a, b) => a.purgedAt.localeCompare(b.purgedAt));
+    return ok({ items, nextCursor: null });
+  },
+  "GET /api/v1/admin/users/:id/exports": ({ params }) => {
+    if (!state.users.has(params.id!)) return fail(404, "not_found", "User not found");
+    const entry = state.exports.get(params.id!) ?? { exports: [], extraAllowed: false };
+    const now = Date.now();
+    const recent = entry.exports.find(
+      (e) => (e.status === "READY" || e.status === "EXPIRED" || e.status === "PENDING") && now - Date.parse(e.createdAt) < 86_400_000
+    );
+    return ok({
+      exports: entry.exports,
+      nextAllowedAt: recent ? new Date(Date.parse(recent.createdAt) + 86_400_000).toISOString() : null,
+      extraAllowed: entry.extraAllowed,
+    });
+  },
+  "POST /api/v1/admin/exports/:id/rerun": ({ params, claims }) => {
+    for (const [userId, entry] of state.exports) {
+      const found = entry.exports.find((e) => e.id === params.id);
+      if (!found) continue;
+      if (state.users.get(userId)?.detail.state.deletedAt) return fail(409, "account_deleted", "The account is deleted");
+      if (found.status !== "FAILED") return fail(409, "export_not_failed", "Only a failed export can be run again");
+      return actOn(userId, claims, "ADMIN_RERUN_EXPORT", () => {
+        const created: KlecxDataExport = {
+          id: `exp_${randomUUID().slice(0, 12)}`,
+          status: "PENDING",
+          bytes: null,
+          filesIncluded: 0,
+          filesSkipped: 0,
+          errorCode: null,
+          createdAt: new Date().toISOString(),
+          finishedAt: null,
+          expiresAt: null,
+        };
+        entry.exports.unshift(created);
+        return { export: created };
+      });
+    }
+    return fail(404, "not_found", "Export not found");
+  },
+  "POST /api/v1/admin/users/:id/exports/allow-extra": ({ params, claims }) => {
+    const u = state.users.get(params.id!);
+    if (!u) return fail(404, "not_found", "User not found");
+    if (u.detail.state.deletedAt) return fail(409, "account_deleted", "The account is deleted");
+    return actOn(params.id!, claims, "ADMIN_ALLOW_EXTRA_EXPORT", () => {
+      const entry = state.exports.get(params.id!) ?? { exports: [], extraAllowed: false };
+      entry.extraAllowed = true;
+      state.exports.set(params.id!, entry);
+      return { extraAllowed: true };
+    });
+  },
+
   "GET /api/v1/admin/users/:id/costs": ({ params, query }) => {
     const u = state.users.get(params.id!);
     if (!u) return fail(404, "not_found", "User not found");
@@ -852,6 +1014,14 @@ export const fakeKlecx = {
       sessions: input.sessions ?? [],
     });
     return id;
+  },
+  /** Step 4.4: a person's data exports in the fake. */
+  setExports(userId: string, exports: KlecxDataExport[], extraAllowed = false) {
+    state.exports.set(userId, { exports, extraAllowed });
+  },
+  /** Step 4.4: the next view of this deletion shows a failed erase. */
+  failErase(userId: string, code = "storage_unavailable") {
+    state.deletionErrors.set(userId, { code, at: new Date().toISOString() });
   },
   get requests(): readonly RecordedRequest[] {
     return state.requests;

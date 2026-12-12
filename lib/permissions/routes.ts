@@ -37,6 +37,9 @@ export const ROUTE_PERMISSIONS: Record<
   "/people/[userId]": "users.read",
   "/people/[userId]/costs": "costs.accounts",
   "/people/[userId]/audit": "users.read",
+  // Step 4.4.
+  "/people/deletions": "users.deletion",
+  "/people/[userId]/exports": "exports.manage",
   // Costs (Step 3.4).
   "/costs/pnl": "costs.read",
   "/costs/vendors": "costs.manage",
@@ -58,4 +61,8 @@ export const ROUTE_PERMISSIONS: Record<
  * <CRON_SECRET>`, checked by `isCronAuthorized()` (`server/cron.ts`), and they
  * answer counts and codes only. The route-permission test checks each one.
  */
-export const CRON_ROUTES: readonly string[] = ["/api/cron/cloudinary-usage"];
+export const CRON_ROUTES: readonly string[] = [
+  "/api/cron/cloudinary-usage",
+  // Step 4.4: notes about erased accounts.
+  "/api/cron/erased-notes",
+];

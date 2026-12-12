@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "vyraxity/klecx step/bo-4-2-account-actions (ADMIN_ROUTES, 2026-12-12; includes Steps 3.2, 4.1, 4.2 and 6.1)",
+  "recordedFrom": "vyraxity/klecx step/bo-4-4-deletions-exports (ADMIN_ROUTES, 2026-12-12; includes Steps 3.2, 4.1, 4.2, 4.4 and 6.1)",
   "meta": {
     "environment": "klecx-local",
     "version": null,
@@ -52,6 +52,11 @@
       {
         "method": "GET",
         "path": "/api/v1/admin/users/reserved-username-conflicts",
+        "permission": "users.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/users/purged",
         "permission": "users.read"
       },
       {
@@ -113,6 +118,31 @@
         "method": "POST",
         "path": "/api/v1/admin/users/:id/rename-username",
         "permission": "users.profile"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/deletions",
+        "permission": "users.deletion"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/users/:id/restore",
+        "permission": "users.deletion"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/users/:id/exports",
+        "permission": "exports.manage"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/users/:id/exports/allow-extra",
+        "permission": "exports.manage"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/exports/:id/rerun",
+        "permission": "exports.manage"
       },
       {
         "method": "GET",

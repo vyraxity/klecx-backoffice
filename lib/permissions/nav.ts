@@ -36,7 +36,8 @@ export type NavIconName =
   | "toggle-left"
   | "receipt"
   | "sliders"
-  | "at-sign";
+  | "at-sign"
+  | "user-x";
 
 export type NavItem = {
   href: string;
@@ -83,7 +84,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "People",
     anyOf: ["users.read"],
     icon: "users",
-    exclude: ["/people/reserved-usernames"],
+    exclude: ["/people/reserved-usernames", "/people/deletions"],
   },
   // Step 4.2.
   {
@@ -92,6 +93,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "People",
     anyOf: ["users.read"],
     icon: "at-sign",
+  },
+  // Step 4.4.
+  {
+    href: "/people/deletions",
+    label: "Deletions",
+    group: "People",
+    anyOf: ["users.deletion"],
+    icon: "user-x",
   },
   // Costs: Steps 3.3 (Summary, Explorer, Plans, Top accounts) and 3.4.
   {
