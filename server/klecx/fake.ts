@@ -357,6 +357,39 @@ const featureBody = z.object({
   reason: z.string().max(500).optional(),
 });
 
+const recoveryEmailBody = z
+  .object({
+    newEmail: z.string().email().max(254),
+    identityCheck: z.string().trim().min(10).max(500),
+  })
+  .strict();
+const recoveryRemoveBody = z
+  .object({
+    identityCheck: z.string().trim().min(10).max(500),
+    sendPasswordLink: z.boolean().optional(),
+  })
+  .strict();
+
+/** An admin row in a fake person's history, newest first (Step 4.3). */
+function fakeAudit(
+  u: FakeUser,
+  action: string,
+  claims: { sub: string; email: string; reason?: string; rid?: string }
+) {
+  u.audit.unshift({
+    id: randomUUID(),
+    createdAt: new Date().toISOString(),
+    action,
+    actorType: "ADMIN",
+    actorUserId: null,
+    adminId: claims.sub,
+    adminEmail: claims.email,
+    targetId: u.detail.id,
+    reason: claims.reason ?? null,
+    ids: claims.rid ? { backofficeRequestId: claims.rid } : {},
+  });
+}
+
 /** `"<METHOD> <pattern>"` → behaviour. */
 const FAKE_ROUTES: Record<string, FakeHandler> = {
   // Overrides first; then Step 3.4's per-month numbers once a test set any
@@ -653,6 +686,77 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
     const u = state.users.get(params.id!);
     if (!u) return fail(404, "not_found", "User not found");
     return ok({ approvalId: claims.approvalId, items: u.sessions });
+  },
+
+  // Step 4.3 — account access recovery (Klecx's rules, simplified: no
+  // throwaway-domain list; emails and sessions only change in the fake's state).
+  "POST /api/v1/admin/users/:id/change-email": ({ params, body, claims }) => {
+    const u = state.users.get(params.id!);
+    if (!u) return fail(404, "not_found", "User not found");
+    const parsed = recoveryEmailBody.safeParse(body);
+    if (!parsed.success) return fail(422, "validation_error", "Invalid input");
+    if (u.detail.state.deletedAt)
+      return fail(409, "account_deleted", "This account is deleted; restore it first");
+    const newEmail = parsed.data.newEmail.trim().toLowerCase();
+    if (newEmail === u.detail.profile.email.toLowerCase())
+      return fail(422, "same_email", "This is already the account's email address");
+    for (const [id, other] of state.users)
+      if (id !== params.id && other.detail.profile.email.toLowerCase() === newEmail)
+        return fail(409, "email_in_use", "Another account uses this email address");
+    const revokedSessions = u.detail.account.activeSessions;
+    u.detail = {
+      ...u.detail,
+      profile: { ...u.detail.profile, email: newEmail },
+      account: { ...u.detail.account, emailVerified: true, activeSessions: 0 },
+    };
+    fakeAudit(u, "ADMIN_CHANGE_EMAIL", claims);
+    return ok({ ok: true, revokedSessions });
+  },
+
+  "POST /api/v1/admin/users/:id/send-password-link": ({ params, claims }) => {
+    const u = state.users.get(params.id!);
+    if (!u) return fail(404, "not_found", "User not found");
+    if (u.detail.state.deletedAt)
+      return fail(409, "account_deleted", "This account is deleted; restore it first");
+    fakeAudit(u, "ADMIN_SEND_PASSWORD_LINK", claims);
+    return ok({
+      ok: true,
+      hadPassword: (u.detail.signInMethods ?? []).includes("credential"),
+      expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+    });
+  },
+
+  "DELETE /api/v1/admin/users/:id/sign-in-methods/:provider": ({ params, body, claims }) => {
+    const u = state.users.get(params.id!);
+    if (!u) return fail(404, "not_found", "User not found");
+    const parsed = recoveryRemoveBody.safeParse(body);
+    if (!parsed.success) return fail(422, "validation_error", "Invalid input");
+    if (u.detail.state.deletedAt)
+      return fail(409, "account_deleted", "This account is deleted; restore it first");
+    const methods = u.detail.signInMethods ?? [];
+    if (!methods.includes(params.provider!))
+      return fail(404, "not_found", "Sign-in method not found");
+    const remaining = methods.filter((m) => m !== params.provider);
+    const sendLink = Boolean(parsed.data.sendPasswordLink);
+    if (remaining.length === 0 && !sendLink)
+      return fail(
+        409,
+        "last_sign_in_method",
+        "This is the only way to sign in; send a set-password link in the same call"
+      );
+    const revokedSessions = u.detail.account.activeSessions;
+    u.detail = {
+      ...u.detail,
+      signInMethods: remaining,
+      account: { ...u.detail.account, activeSessions: 0 },
+    };
+    fakeAudit(u, "ADMIN_REMOVE_SIGN_IN_METHOD", claims);
+    return ok({
+      ok: true,
+      provider: params.provider,
+      passwordLinkSent: sendLink,
+      revokedSessions,
+    });
   },
 
   "GET /api/v1/admin/users/:id/costs": ({ params, query }) => {

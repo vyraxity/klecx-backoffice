@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "vyraxity/klecx step/bo-6-1-feature-history (ADMIN_ROUTES, 2026-12-11; includes Step 4.1 and the Step 3.2 cost routes)",
+  "recordedFrom": "vyraxity/klecx step/bo-4-3-access-recovery (ADMIN_ROUTES, 2026-12-12; includes Steps 4.1, 6.1 and the Step 3.2 cost routes)",
   "meta": {
     "environment": "klecx-local",
     "version": null,
@@ -98,6 +98,21 @@
         "method": "POST",
         "path": "/api/v1/admin/users/:id/reset-username-limit",
         "permission": "users.profile"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/users/:id/change-email",
+        "permission": "users.security"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/users/:id/send-password-link",
+        "permission": "users.security"
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v1/admin/users/:id/sign-in-methods/:provider",
+        "permission": "users.security"
       },
       {
         "method": "GET",

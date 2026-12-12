@@ -83,6 +83,22 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     path: "/api/v1/admin/users/:id/reset-username-limit",
     permission: "users.profile",
   },
+  // Step 4.3 — account access recovery (the Recovery panel).
+  {
+    method: "POST",
+    path: "/api/v1/admin/users/:id/change-email",
+    permission: "users.security",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/users/:id/send-password-link",
+    permission: "users.security",
+  },
+  {
+    method: "DELETE",
+    path: "/api/v1/admin/users/:id/sign-in-methods/:provider",
+    permission: "users.security",
+  },
   {
     method: "GET",
     path: "/api/v1/admin/features",
