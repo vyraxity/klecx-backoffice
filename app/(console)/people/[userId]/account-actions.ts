@@ -2,7 +2,6 @@
 
 import { runAdminAction } from "@/server/authz/actions";
 import {
-  listReservedUsernames,
   runAccountAction,
   type AccountActionRequest,
 } from "@/server/services/account-actions";
@@ -16,7 +15,3 @@ export async function accountAction(req: AccountActionRequest) {
   return runAdminAction((actor) => runAccountAction(actor, req));
 }
 
-/** Step 4.2: reload the reserved-username list after a rename (`users.read`). */
-export async function reservedUsernamesAction() {
-  return runAdminAction((actor) => listReservedUsernames(actor));
-}

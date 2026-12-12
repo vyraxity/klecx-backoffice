@@ -14,7 +14,6 @@ jest.mock("next/navigation", () => ({
 }));
 jest.mock("@/app/(console)/people/[userId]/account-actions", () => ({
   accountAction: jest.fn(),
-  reservedUsernamesAction: jest.fn(),
 }));
 jest.mock("@/app/(console)/actions", () => ({
   stepUpAction: jest.fn(async () => ({ ok: true })),
