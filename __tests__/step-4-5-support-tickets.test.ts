@@ -16,6 +16,7 @@ import { personTabsFor } from "@/lib/people/tabs";
 import { navFor } from "@/lib/permissions/nav";
 import { ROUTE_PERMISSIONS } from "@/lib/permissions/routes";
 import { ticketAge } from "@/lib/support/tickets";
+import { deleteNotesOfErasedAccounts } from "@/server/services/user-notes";
 import { buildCsp } from "@/lib/security/headers";
 
 /**
@@ -179,5 +180,18 @@ describe("Step 4.5 — notes on a ticket", () => {
     await expect(editTicketNote(other, id, "Changed")).rejects.toMatchObject({ code: "forbidden" });
     await expect(addTicketNote(author, "tkt_demo_bug", "   ")).rejects.toMatchObject({ code: "invalid" });
     await expect(addTicketNote(author, "tkt_demo_bug", "x".repeat(5001))).rejects.toMatchObject({ code: "invalid" });
+  });
+
+  it("erasing the account (Step 4.4's clean-up) deletes the person's ticket notes, audited with the count", async () => {
+    const { actor } = await staff(["support"]);
+    await addTicketNote(actor, "tkt_demo_billing", "First note.");
+    await addTicketNote(actor, "tkt_demo_bug", "Second note.");
+    const { id: anon } = await addTicketNote(actor, "tkt_demo_signed_out", "Signed-out note.");
+    const deleted = await deleteNotesOfErasedAccounts([DEMO_USER_ID], { adminId: null, requestId: "job-test" });
+    expect(deleted).toBe(2);
+    expect(await db.ticketNote.count({ where: { klecxUserId: DEMO_USER_ID } })).toBe(0);
+    expect(await db.ticketNote.findUnique({ where: { id: anon } })).not.toBeNull();
+    const row = await db.adminAuditLog.findFirstOrThrow({ where: { action: "user_note.erased", targetId: DEMO_USER_ID } });
+    expect(row.metadata).toMatchObject({ notesDeleted: 0, ticketNotesDeleted: 2 });
   });
 });
