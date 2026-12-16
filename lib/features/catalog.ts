@@ -4,6 +4,10 @@
  *
  * Pausing `ai` or `signups` is high-impact (guide A3, Step 6.1): it requires a
  * fresh authenticator code (step-up) and typing `"pause ai"` / `"pause signups"`.
+ *
+ * `imageGeneration` (2026-12-16) is **off by default** in Klecx: an admin turns it on
+ * (`enabled: true`) and off again. Turning it on is the high-impact direction (Creem's
+ * image requirements), so it needs step-up and typing `"turn on images"`.
  */
 
 export type FeatureSwitchMeta = {
@@ -11,10 +15,15 @@ export type FeatureSwitchMeta = {
   label: string;
   /** Short plain description of what this switch controls. */
   description: string;
-  /** Plain description shown in the Pause confirmation dialog. */
+  /** Plain description shown in the Pause (or, off by default: Turn off) confirmation dialog. */
   pauseEffect: string;
-  /** Plain description shown in the Resume confirmation dialog. */
+  /** Plain description shown in the Resume (or, off by default: Turn on) confirmation dialog. */
   resumeEffect: string;
+  /** Off until an admin turns it on (Klecx's `defaultEnabled: false`): buttons say Turn on / Turn off. */
+  defaultOff?: boolean;
+  /** Turning it on requires step-up (fresh TOTP) and typing `turnOnConfirmPhrase`. */
+  highImpactTurnOn?: boolean;
+  turnOnConfirmPhrase?: string;
   /** Highlighted separately as the emergency kill switch. */
   isKillSwitch: boolean;
   /** Pausing requires step-up (fresh TOTP) and typing `pauseConfirmPhrase`. */
@@ -119,6 +128,21 @@ export const FEATURE_SWITCH_CATALOG: readonly FeatureSwitchMeta[] = [
     isKillSwitch: false,
     highImpactPause: false,
   },
+  {
+    key: "imageGeneration",
+    label: "Image generation",
+    description:
+      "Creating and regenerating images (Lite and up). Off by default since the text-only launch: turn it on only once Creem has approved the store with its image requirements (Customer Credits and the Moderation API).",
+    pauseEffect:
+      "Turns image generation off within 10 seconds: the image mode, image starters and image plan lines disappear, and new image requests are refused. Existing images stay. Pricing and help pages show the text-only wording again.",
+    resumeEffect:
+      "Turns image generation on within 10 seconds for every paid plan that includes images: the composer's image mode, image starters, pricing lines and help text appear. Only do this once Creem has approved image generation for the store. Requires a fresh authenticator code.",
+    isKillSwitch: false,
+    highImpactPause: false,
+    defaultOff: true,
+    highImpactTurnOn: true,
+    turnOnConfirmPhrase: "turn on images",
+  },
 ];
 
 export const FEATURE_SWITCH_KEYS = FEATURE_SWITCH_CATALOG.map((f) => f.key);
@@ -156,4 +180,18 @@ export function isHighImpactPause(key: string): boolean {
 
 export function pauseConfirmPhraseFor(key: string): string | undefined {
   return BY_KEY.get(key)?.pauseConfirmPhrase;
+}
+
+/** Image generation: turning it on requires step-up and typed confirmation. */
+export function isHighImpactTurnOn(key: string): boolean {
+  return BY_KEY.get(key)?.highImpactTurnOn === true;
+}
+
+export function turnOnConfirmPhraseFor(key: string): string | undefined {
+  return BY_KEY.get(key)?.turnOnConfirmPhrase;
+}
+
+/** Whether the switch is off until an admin turns it on (catalog, else Klecx's answer). */
+export function isDefaultOff(key: string, defaultEnabled?: boolean): boolean {
+  return BY_KEY.get(key)?.defaultOff === true || defaultEnabled === false;
 }

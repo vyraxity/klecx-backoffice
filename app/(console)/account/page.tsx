@@ -113,7 +113,7 @@ export default async function AccountPage() {
       <section id="two-factor" className="scroll-mt-20">
         <KeyValue
           title="Two-factor authentication"
-          description={`Two-factor (TOTP) is required on every sign-in. High-impact actions also ask for a fresh code every ${STEP_UP_WINDOW_MINUTES} minutes.`}
+          description={`Two-factor (TOTP) is required on every sign-in, except on a device you chose to remember (for 7 days from the code). High-impact actions also ask for a fresh code every ${STEP_UP_WINDOW_MINUTES} minutes. "Sign out everywhere" forgets remembered devices.`}
           columns={2}
           items={[
             {

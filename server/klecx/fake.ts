@@ -80,7 +80,16 @@ const FEATURE_KEYS = [
   "collaboration",
   "signups",
   "checkout",
+  "imageGeneration",
 ] as const;
+
+/** Like Klecx: off until an admin turns it on (`DEFAULT_OFF_FEATURES`). */
+const DEFAULT_OFF_FEATURE_KEYS: readonly string[] = ["imageGeneration"];
+
+function initialFeatureState(key: string): KlecxFeatureState {
+  const defaultEnabled = !DEFAULT_OFF_FEATURE_KEYS.includes(key);
+  return { key, enabled: defaultEnabled, defaultEnabled, disabledByEnv: false, paused: null, turnedOn: null };
+}
 
 type RecordedRequest = {
   method: string;
@@ -170,10 +179,7 @@ export type FakeCostPeriod = {
 function freshState(): FakeState {
   return {
     features: new Map(
-      FEATURE_KEYS.map((key) => [
-        key,
-        { key, enabled: true, disabledByEnv: false, paused: null },
-      ])
+      FEATURE_KEYS.map((key) => [key, initialFeatureState(key)])
     ),
     users: new Map([
       [DEMO_USER_ID, demoUser()],
@@ -645,18 +651,15 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
     if (!parsed.success) return fail(422, "validation_error", "Invalid input");
     const now = new Date().toISOString();
     const reason = parsed.data.reason?.trim() || null;
-    const next: KlecxFeatureState = parsed.data.enabled
-      ? { ...current, enabled: !current.disabledByEnv, paused: null }
-      : {
-          ...current,
-          enabled: false,
-          paused: {
-            reason,
-            since: now,
-            byUserId: null,
-            byAdminId: claims.sub,
-          },
-        };
+    // Like Klecx: a change is kept only while it differs from the default.
+    const change = { reason, since: now, byUserId: null, byAdminId: claims.sub };
+    const atDefault = parsed.data.enabled === current.defaultEnabled;
+    const next: KlecxFeatureState = {
+      ...current,
+      enabled: parsed.data.enabled && !current.disabledByEnv,
+      paused: atDefault || parsed.data.enabled ? null : change,
+      turnedOn: atDefault || !parsed.data.enabled ? null : change,
+    };
     state.features.set(params.key!, next);
     state.featureHistory.unshift({
       id: randomUUID(),
@@ -1279,12 +1282,7 @@ export const fakeKlecx = {
   },
   /** Mark a switch as disabled by `DISABLED_FEATURES` (or override its state) for tests. */
   setFeatureState(key: string, patch: Partial<KlecxFeatureState>) {
-    const existing = state.features.get(key) ?? {
-      key,
-      enabled: true,
-      disabledByEnv: false,
-      paused: null,
-    };
+    const existing = state.features.get(key) ?? initialFeatureState(key);
     const next: KlecxFeatureState = { ...existing, ...patch, key };
     state.features.set(key, next);
   },

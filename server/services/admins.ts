@@ -29,6 +29,7 @@ import {
   rolePermissions,
   type Permission,
 } from "@/lib/permissions/catalog";
+import { forgetRememberedDevices } from "@/server/auth/device-trust";
 
 /**
  * Staff management (guide A3, Step 1.3). Every action needs `admins.manage`
@@ -544,6 +545,7 @@ export async function disableAdmin(
     });
     ended = (await tx.session.deleteMany({ where: { userId: targetId } }))
       .count;
+    await forgetRememberedDevices(targetId, tx);
     await audit(
       auditOk(actor, "admin.disabled", targetId, reason, {
         sessionsEnded: ended,

@@ -23,9 +23,12 @@ import {
   type KlecxFeatureState,
 } from "@/lib/schemas/klecx/features";
 import {
+  isDefaultOff,
   isHighImpactPause,
+  isHighImpactTurnOn,
   isKnownFeatureSwitch,
   pauseConfirmPhraseFor,
+  turnOnConfirmPhraseFor,
 } from "@/lib/features/catalog";
 
 /**
@@ -37,7 +40,8 @@ import {
  *   from the backoffice `admins` table.
  * - Writes go through `PUT /api/v1/admin/features/:key` with a required reason
  *   and an idempotency key. Pausing `ai` or `signups` requires a fresh step-up
- *   code and the exact typed confirmation (`"pause ai"` / `"pause signups"`).
+ *   code and the exact typed confirmation (`"pause ai"` / `"pause signups"`);
+ *   so does turning on `imageGeneration`, which is off by default (`"turn on images"`).
  * - The console top-bar banner reads a brief in-process cache (30 s TTL, 1.5 s
  *   soft timeout, fail-open) so navigating the console never waits on Klecx on
  *   every request. Writes and page loads sync the cache immediately.
@@ -50,15 +54,21 @@ export type FeatureSwitchActorInfo = {
   userId: string | null;
 };
 
+export type FeatureSwitchChangeView = {
+  reason: string | null;
+  since: string;
+  by: FeatureSwitchActorInfo;
+};
+
 export type FeatureSwitchView = {
   key: string;
   enabled: boolean;
+  /** False for a switch that is off until an admin turns it on (image generation). */
+  defaultEnabled: boolean;
   disabledByEnv: boolean;
-  paused: {
-    reason: string | null;
-    since: string;
-    by: FeatureSwitchActorInfo;
-  } | null;
+  paused: FeatureSwitchChangeView | null;
+  /** An admin turned on a switch that is off by default. */
+  turnedOn: FeatureSwitchChangeView | null;
 };
 
 export type FeatureHistoryItemView = {
@@ -276,30 +286,32 @@ export async function listFeatureSwitches(
   syncFeatureBannerCache(flags);
 
   const admins = await resolveAdminLookup(
-    flags.map((f) => f.paused?.byAdminId)
+    flags.flatMap((f) => [f.paused?.byAdminId, f.turnedOn?.byAdminId])
   );
-  return flags.map((f) => {
-    const adminInfo = f.paused?.byAdminId
-      ? admins.get(f.paused.byAdminId)
-      : undefined;
+  const changeView = (
+    change: KlecxFeatureState["paused"]
+  ): FeatureSwitchChangeView | null => {
+    if (!change) return null;
+    const adminInfo = change.byAdminId ? admins.get(change.byAdminId) : undefined;
     return {
-      key: f.key,
-      enabled: f.enabled,
-      disabledByEnv: f.disabledByEnv,
-      paused: f.paused
-        ? {
-            reason: f.paused.reason,
-            since: f.paused.since,
-            by: {
-              adminId: f.paused.byAdminId,
-              adminName: adminInfo?.name ?? null,
-              adminEmail: adminInfo?.email ?? null,
-              userId: f.paused.byUserId,
-            },
-          }
-        : null,
+      reason: change.reason,
+      since: change.since,
+      by: {
+        adminId: change.byAdminId,
+        adminName: adminInfo?.name ?? null,
+        adminEmail: adminInfo?.email ?? null,
+        userId: change.byUserId,
+      },
     };
-  });
+  };
+  return flags.map((f) => ({
+    key: f.key,
+    enabled: f.enabled,
+    defaultEnabled: f.defaultEnabled,
+    disabledByEnv: f.disabledByEnv,
+    paused: changeView(f.paused),
+    turnedOn: changeView(f.turnedOn),
+  }));
 }
 
 /** Read switch change history from Klecx's `audit_logs` (`features.read`). */
@@ -400,7 +412,10 @@ export type SetFeatureSwitchInput = {
   key: string;
   enabled: boolean;
   reason: string;
-  /** Required when pausing `ai` (`"pause ai"`) or `signups` (`"pause signups"`). */
+  /**
+   * Required when pausing `ai` (`"pause ai"`) or `signups` (`"pause signups"`), and
+   * when turning on `imageGeneration` (`"turn on images"`).
+   */
   confirmPhrase?: string;
   /** One per form submission so retries never act twice. */
   idempotencyKey?: string;
@@ -412,6 +427,9 @@ export type SetFeatureSwitchInput = {
  * - Always requires a non-empty reason (3–500 chars), audited in both apps.
  * - Pausing `ai` or `signups` requires fresh step-up (TOTP within 5 min) AND
  *   the exact typed confirmation phrase (`"pause ai"` / `"pause signups"`).
+ * - A switch that is off by default (`imageGeneration`) is turned on and off
+ *   (audited `feature.turned_on` / `feature.turned_off`); turning it on requires
+ *   step-up and `"turn on images"`.
  */
 export async function setFeatureSwitch(
   actor: Actor,
@@ -422,8 +440,15 @@ export async function setFeatureSwitch(
     throw new Refused("invalid", "Invalid feature switch key.");
   }
 
-  const action = input.enabled ? "feature.resumed" : "feature.paused";
-  const highImpact = !input.enabled && isHighImpactPause(key);
+  const defaultOff = isDefaultOff(key);
+  const action = defaultOff
+    ? input.enabled
+      ? "feature.turned_on"
+      : "feature.turned_off"
+    : input.enabled
+      ? "feature.resumed"
+      : "feature.paused";
+  const highImpact = input.enabled ? isHighImpactTurnOn(key) : isHighImpactPause(key);
 
   await authorize(actor, "features.manage", {
     action,
@@ -441,11 +466,11 @@ export async function setFeatureSwitch(
   }
 
   if (highImpact) {
-    const expected = pauseConfirmPhraseFor(key);
+    const expected = input.enabled ? turnOnConfirmPhraseFor(key) : pauseConfirmPhraseFor(key);
     if (expected && input.confirmPhrase?.trim() !== expected) {
       throw new Refused(
         "invalid",
-        `Type "${expected}" to confirm pausing ${key}.`
+        `Type "${expected}" to confirm ${input.enabled ? "turning on" : "pausing"} ${key}.`
       );
     }
   }

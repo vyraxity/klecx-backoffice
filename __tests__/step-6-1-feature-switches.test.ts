@@ -369,3 +369,64 @@ describe("Step 6.1 — top-bar paused features banner cache", () => {
     expect(elapsed).toBeLessThan(500);
   });
 });
+
+describe("image generation: off by default, turned on in the backoffice (2026-12-16)", () => {
+  it("is listed as off by default, and isn't in the paused banner", async () => {
+    const { actor, admin } = await staff(["operations"]);
+    const list = await listFeatureSwitches(actor);
+    expect(list.find((s) => s.key === "imageGeneration")).toMatchObject({
+      enabled: false,
+      defaultEnabled: false,
+      paused: null,
+      turnedOn: null,
+    });
+    const banner = await getPausedFeaturesForBanner({
+      adminId: admin.id,
+      sessionId: actor.sessionId,
+      email: admin.email,
+      access: actor.access,
+    });
+    expect(banner.map((b) => b.key)).not.toContain("imageGeneration");
+  });
+
+  it("turning it on needs step-up and 'turn on images'; turning it off needs neither; audited as turned on/off", async () => {
+    const noStepUp = await staff(["operations"], { stepUp: false });
+    await expect(
+      setFeatureSwitch(noStepUp.actor, {
+        key: "imageGeneration",
+        enabled: true,
+        reason: "Creem approved images",
+        confirmPhrase: "turn on images",
+      })
+    ).rejects.toMatchObject({ code: "step_up_required" });
+
+    const { actor } = await staff(["operations"], { stepUp: true });
+    await expect(
+      setFeatureSwitch(actor, { key: "imageGeneration", enabled: true, reason: "Creem approved images" })
+    ).rejects.toMatchObject({ code: "invalid" });
+
+    const on = await setFeatureSwitch(actor, {
+      key: "imageGeneration",
+      enabled: true,
+      reason: "Creem approved images",
+      confirmPhrase: "turn on images",
+    });
+    expect(on).toMatchObject({ enabled: true, paused: null, turnedOn: { reason: "Creem approved images" } });
+    const sent = fakeKlecx.requests.filter((r) => r.method === "PUT");
+    expect(sent.at(-1)).toMatchObject({ path: "/api/v1/admin/features/imageGeneration" });
+
+    const off = await setFeatureSwitch(noStepUp.actor, {
+      key: "imageGeneration",
+      enabled: false,
+      reason: "Turning images back off",
+    });
+    expect(off).toMatchObject({ enabled: false, paused: null, turnedOn: null });
+
+    const rows = await db.adminAuditLog.findMany({
+      where: { targetId: "imageGeneration", result: "ok" },
+      orderBy: { createdAt: "asc" },
+      select: { action: true },
+    });
+    expect(rows.map((r) => r.action)).toEqual(["feature.turned_on", "feature.turned_off"]);
+  });
+});

@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { History, Lock, PauseCircle, PlayCircle, ShieldAlert } from "lucide-react";
+import { History, Lock, PauseCircle, PlayCircle, Power, PowerOff, ShieldAlert } from "lucide-react";
 import { setFeatureSwitchAction } from "@/app/(console)/operations/features/actions";
 import type { ActionResult } from "@/server/authz/actions";
 import type { KlecxFeatureState } from "@/lib/schemas/klecx/features";
@@ -11,7 +11,7 @@ import type {
   FeatureSwitchView,
   SetFeatureSwitchInput,
 } from "@/server/services/features";
-import { featureSwitchMeta } from "@/lib/features/catalog";
+import { featureSwitchMeta, isDefaultOff } from "@/lib/features/catalog";
 import { featureSwitchesPath } from "@/lib/routes/operations";
 import { Button } from "@/components/ui/button";
 import { Can } from "@/components/permissions/can";
@@ -61,7 +61,9 @@ export type FeatureSwitchesPanelProps = {
  * - Table/cards for the remaining switches with state, env-override status,
  *   pause reason, since timestamp, and who paused it;
  * - Pause/resume confirmation dialog with required reason, typed confirmation
- *   (`"pause ai"` / `"pause signups"`), and automatic step-up TOTP retry.
+ *   (`"pause ai"` / `"pause signups"`), and automatic step-up TOTP retry;
+ * - a switch that is off by default (`imageGeneration`) is turned on and off
+ *   instead (typed `"turn on images"` and step-up to turn it on).
  */
 export function FeatureSwitchesPanel({
   switches,
@@ -84,8 +86,13 @@ export function FeatureSwitchesPanel({
   }
 
   const dialogMeta = dialog ? featureSwitchMeta(dialog.key) : null;
-  const dialogPhrase =
-    dialog && !dialog.nextEnabled ? dialogMeta?.pauseConfirmPhrase : undefined;
+  const dialogSwitch = dialog ? switches.find((s) => s.key === dialog.key) : undefined;
+  const dialogDefaultOff = dialog ? isDefaultOff(dialog.key, dialogSwitch?.defaultEnabled) : false;
+  const dialogPhrase = dialog
+    ? dialog.nextEnabled
+      ? dialogMeta?.turnOnConfirmPhrase
+      : dialogMeta?.pauseConfirmPhrase
+    : undefined;
 
   return (
     <div className="space-y-6">
@@ -155,8 +162,8 @@ export function FeatureSwitchesPanel({
             Feature switches
           </h2>
           <p className="text-muted-foreground text-xs">
-            Pausing <code>ai</code> or <code>signups</code> requires step-up and
-            typed confirmation.
+            Pausing <code>ai</code> or <code>signups</code>, or turning on{" "}
+            <code>imageGeneration</code>, requires step-up and typed confirmation.
           </p>
         </div>
 
@@ -235,9 +242,13 @@ export function FeatureSwitchesPanel({
         }}
         title={
           dialog && dialogMeta
-            ? dialog.nextEnabled
-              ? `Resume ${dialogMeta.label}?`
-              : `Pause ${dialogMeta.label}?`
+            ? dialogDefaultOff
+              ? dialog.nextEnabled
+                ? `Turn on ${dialogMeta.label}?`
+                : `Turn off ${dialogMeta.label}?`
+              : dialog.nextEnabled
+                ? `Resume ${dialogMeta.label}?`
+                : `Pause ${dialogMeta.label}?`
             : ""
         }
         target={dialog && dialogMeta ? `${dialog.key} — ${dialogMeta.label}` : ""}
@@ -253,11 +264,15 @@ export function FeatureSwitchesPanel({
         tone={dialog?.nextEnabled ? "default" : "danger"}
         confirmLabel={
           dialog
-            ? dialog.nextEnabled
-              ? "Resume switch"
-              : dialog.key === "ai"
-                ? "Pause AI"
-                : "Pause switch"
+            ? dialogDefaultOff
+              ? dialog.nextEnabled
+                ? "Turn on"
+                : "Turn off"
+              : dialog.nextEnabled
+                ? "Resume switch"
+                : dialog.key === "ai"
+                  ? "Pause AI"
+                  : "Pause switch"
             : "Confirm"
         }
         pending={action.pending}
@@ -302,6 +317,13 @@ function SwitchStatusBadge({ sw }: { sw: FeatureSwitchView }) {
       </StatusBadge>
     );
   }
+  if (!sw.enabled) {
+    return (
+      <StatusBadge tone="neutral" dot>
+        Off
+      </StatusBadge>
+    );
+  }
   return (
     <StatusBadge tone="success" dot>
       On
@@ -336,6 +358,16 @@ function SwitchDetails({
     return <PauseMetadata paused={sw.paused} compact={compact} />;
   }
 
+  if (sw.turnedOn) {
+    return <PauseMetadata paused={sw.turnedOn} compact={compact} />;
+  }
+
+  if (!sw.enabled) {
+    return (
+      <span className="text-muted-foreground text-xs">Off by default</span>
+    );
+  }
+
   return (
     <span className="text-muted-foreground text-xs">Running normally</span>
   );
@@ -345,7 +377,7 @@ function PauseMetadata({
   paused,
   compact,
 }: {
-  paused: NonNullable<FeatureSwitchView["paused"]>;
+  paused: NonNullable<FeatureSwitchView["paused"] | FeatureSwitchView["turnedOn"]>;
   compact: boolean;
 }) {
   return (
@@ -385,6 +417,29 @@ function SwitchActionButton({
   const meta = featureSwitchMeta(sw.key);
   if (sw.disabledByEnv) {
     return null;
+  }
+
+  if (isDefaultOff(sw.key, sw.defaultEnabled)) {
+    return (
+      <Can permission="features.manage">
+        {sw.enabled ? (
+          <Button type="button" size="sm" variant="outline" onClick={() => onOpen(sw.key, false)}>
+            <PowerOff aria-hidden="true" className="h-3.5 w-3.5" />
+            Turn off
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            size="sm"
+            variant={meta.highImpactTurnOn ? "danger" : "default"}
+            onClick={() => onOpen(sw.key, true)}
+          >
+            <Power aria-hidden="true" className="h-3.5 w-3.5" />
+            Turn on
+          </Button>
+        )}
+      </Can>
+    );
   }
 
   return (

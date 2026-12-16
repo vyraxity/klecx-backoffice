@@ -1,6 +1,6 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   confirmTwoFactorSetup,
@@ -28,13 +28,18 @@ export async function signInAction(_prev: FormState, form: FormData): Promise<Fo
   const email = str(form.get("email"));
   const res = await signInWithPassword(email, str(form.get("password")), await headers());
   if (!res.ok) return { error: res.error, values: { email } };
-  redirect(res.next === "two_factor" ? "/two-factor" : "/setup-two-factor");
+  redirect(res.next === "two_factor" ? "/two-factor" : res.next === "signed_in" ? "/" : "/setup-two-factor");
 }
 
 export async function verifyCodeAction(_prev: FormState, form: FormData): Promise<FormState> {
   const kind = str(form.get("kind")) === "backup" ? "backup" : "totp";
-  const res = await verifySignInCode(kind, str(form.get("code")), await headers());
+  const rememberDevice = str(form.get("rememberDevice")) === "on";
+  const res = await verifySignInCode(kind, str(form.get("code")), await headers(), { rememberDevice });
   if (!res.ok) return { error: res.error };
+  // Better Auth's own cookies are set by `nextCookies()`; this one is ours (the fixed 7 days).
+  if (res.rememberCookie) {
+    (await cookies()).set(res.rememberCookie.name, res.rememberCookie.value, res.rememberCookie.options);
+  }
   redirect("/");
 }
 
