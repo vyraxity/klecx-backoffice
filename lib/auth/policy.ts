@@ -10,6 +10,13 @@ export const SESSION_REFRESH_SECONDS = 5 * 60;
 /** High-impact actions need a two-factor code entered within the last 5 minutes ("step-up", guide A3). */
 export const STEP_UP_WINDOW_SECONDS = 5 * 60;
 
+/**
+ * "Remember this device" at the two-factor step skips the code on that device for
+ * 7 days from when the code was entered (owner, 2026-12-16); never extended by use.
+ * The password is always asked, and step-up still needs a fresh code.
+ */
+export const REMEMBER_DEVICE_SECONDS = 7 * 24 * 60 * 60;
+
 /** Invitation links last 48 hours. */
 export const INVITATION_TTL_HOURS = 48;
 

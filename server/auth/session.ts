@@ -7,6 +7,7 @@ import { getAuth } from "@/server/auth/auth";
 import { log } from "@/server/log";
 import { isAllowedAdminEmail } from "@/lib/auth/email-domains";
 import { SESSION_MAX_AGE_SECONDS } from "@/lib/auth/policy";
+import { forgetRememberedDevices } from "@/server/auth/device-trust";
 
 export type SignedInAdmin = {
   id: string;
@@ -23,9 +24,13 @@ export type AdminSessionState =
   | { state: "needs_two_factor"; admin: SignedInAdmin }
   | { state: "ok"; admin: SignedInAdmin };
 
-/** Ends every session of an admin (disabled account, "sign out everywhere"). */
+/**
+ * Ends every session of an admin (disabled account, "sign out everywhere") and
+ * forgets their remembered devices, so the next sign-in asks for the code again.
+ */
 export async function endAllSessions(adminId: string): Promise<number> {
   const { count } = await db.session.deleteMany({ where: { userId: adminId } });
+  await forgetRememberedDevices(adminId);
   return count;
 }
 

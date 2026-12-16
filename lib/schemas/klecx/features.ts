@@ -1,18 +1,24 @@
 import { z } from "zod";
 
 /** Klecx `adminFeatureStateDto` (`GET /api/v1/admin/features`, `PUT /api/v1/admin/features/:key`). */
+const klecxFeatureChangeSchema = z
+  .object({
+    reason: z.string().max(500).nullable(),
+    since: z.string(),
+    byUserId: z.string().nullable(),
+    byAdminId: z.string().nullable(),
+  })
+  .nullable();
+
 export const klecxFeatureStateSchema = z.object({
   key: z.string().max(100),
   enabled: z.boolean(),
+  /** 2026-12-16: false for a switch that is off until an admin turns it on (image generation). Older Klecx: absent. */
+  defaultEnabled: z.boolean().default(true),
   disabledByEnv: z.boolean(),
-  paused: z
-    .object({
-      reason: z.string().max(500).nullable(),
-      since: z.string(),
-      byUserId: z.string().nullable(),
-      byAdminId: z.string().nullable(),
-    })
-    .nullable(),
+  paused: klecxFeatureChangeSchema,
+  /** 2026-12-16: an admin turned on a switch that is off by default. Older Klecx: absent. */
+  turnedOn: klecxFeatureChangeSchema.default(null),
 });
 export const klecxFeatureListSchema = z.array(klecxFeatureStateSchema);
 

@@ -5,6 +5,7 @@ import type { FeatureHistoryItemView } from "@/server/services/features";
 import {
   FEATURE_SWITCH_CATALOG,
   featureSwitchMeta,
+  isDefaultOff,
   isHighImpactPause,
 } from "@/lib/features/catalog";
 import {
@@ -69,11 +70,11 @@ const COLUMNS: readonly DataTableColumn<FeatureHistoryItemView>[] = [
           tone={isHighImpactPause(row.key) ? "danger" : "warning"}
           dot
         >
-          Paused
+          {isDefaultOff(row.key) ? "Turned off" : "Paused"}
         </StatusBadge>
       ) : (
         <StatusBadge tone="success" dot>
-          Resumed
+          {isDefaultOff(row.key) ? "Turned on" : "Resumed"}
         </StatusBadge>
       ),
     cellClassName: "whitespace-nowrap",

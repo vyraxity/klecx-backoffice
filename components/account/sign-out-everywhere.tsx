@@ -37,7 +37,7 @@ export function SignOutEverywhereButton({
         onOpenChange={setOpen}
         title="Sign out everywhere"
         target={`${email} (${sessionCount} active ${sessionCount === 1 ? "session" : "sessions"})`}
-        effect="Ends every active session on all devices immediately, including this browser. You will need your password and authenticator app to sign back in."
+        effect="Ends every active session on all devices immediately, including this browser, and forgets every remembered device. You will need your password and authenticator app to sign back in."
         requireReason={false}
         confirmLabel="Sign out everywhere"
         tone="danger"

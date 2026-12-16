@@ -10,6 +10,7 @@ import { isAllowedAdminEmail } from "@/lib/auth/email-domains";
 import {
   PASSWORD_MAX_LENGTH,
   PASSWORD_MIN_LENGTH,
+  REMEMBER_DEVICE_SECONDS,
   SESSION_IDLE_SECONDS,
   SESSION_REFRESH_SECONDS,
 } from "@/lib/auth/policy";
@@ -24,7 +25,8 @@ const TWO_FACTOR_CHALLENGED_PATHS = new Set(["/sign-in/email"]);
  * - email + password only, **sign-up disabled** (accounts come from invitations,
  *   `server/services/invitations.ts`), no social sign-in;
  * - two-factor (TOTP) is mandatory: `requireAdmin()` sends an account without
- *   it to `/setup-two-factor`, and there is no "trust this device";
+ *   it to `/setup-two-factor`; "Remember this device" skips the code on one device
+ *   for 7 days from when it was entered (`server/auth/device-trust.ts`);
  * - sessions last 30 minutes without activity (pushed back every 5 minutes of
  *   use) and at most 8 hours (`requireAdmin()` checks the sign-in time);
  * - cookies are prefixed `klecx-backoffice` so they never mix with Klecx's
@@ -119,6 +121,9 @@ function createAuth() {
         issuer: "Klecx Backoffice",
         // The pending-challenge cookie lasts 5 minutes.
         twoFactorCookieMaxAge: 5 * 60,
+        // "Remember this device": Better Auth renews its row at each use; the fixed
+        // 7 days from the code are enforced by `server/auth/device-trust.ts`.
+        trustDeviceMaxAge: REMEMBER_DEVICE_SECONDS,
       }),
       // Last: sets cookies from server actions (`auth.api.*` with headers).
       nextCookies(),

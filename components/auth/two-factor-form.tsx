@@ -35,6 +35,15 @@ export function TwoFactorForm() {
           aria-describedby={error ? "code-error" : undefined}
         />
       </div>
+      <div className="flex flex-col gap-1">
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="rememberDevice" aria-describedby="remember-device-hint" />
+          Remember this device for 7 days
+        </label>
+        <p id="remember-device-hint" className="text-xs text-muted-foreground">
+          You&apos;ll still enter your password. Only tick this on a device you alone use.
+        </p>
+      </div>
       <FormError id="code-error" message={error} />
       {state?.error === "challenge_expired" ? (
         <Link href="/sign-in" className="text-sm underline underline-offset-4">

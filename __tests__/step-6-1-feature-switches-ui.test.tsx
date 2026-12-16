@@ -30,18 +30,24 @@ const SAMPLE_SWITCHES: FeatureSwitchView[] = [
   {
     key: "ai",
     enabled: true,
+    defaultEnabled: true,
     disabledByEnv: false,
     paused: null,
+    turnedOn: null,
   },
   {
     key: "signups",
     enabled: true,
+    defaultEnabled: true,
     disabledByEnv: false,
     paused: null,
+    turnedOn: null,
   },
   {
     key: "webSearch",
     enabled: false,
+    defaultEnabled: true,
+    turnedOn: null,
     disabledByEnv: false,
     paused: {
       reason: "Approaching daily search cap",
@@ -57,6 +63,8 @@ const SAMPLE_SWITCHES: FeatureSwitchView[] = [
   {
     key: "checkout",
     enabled: false,
+    defaultEnabled: true,
+    turnedOn: null,
     disabledByEnv: true,
     paused: null,
   },
@@ -337,5 +345,73 @@ describe("<FeatureHistoryTable>", () => {
     expect(screen.getByTestId("error-request-id")).toHaveTextContent(
       "req-trace-99"
     );
+  });
+});
+
+describe("<FeatureSwitchesPanel> — image generation (off by default, 2026-12-16)", () => {
+  const IMAGES_OFF: FeatureSwitchView = {
+    key: "imageGeneration",
+    enabled: false,
+    defaultEnabled: false,
+    disabledByEnv: false,
+    paused: null,
+    turnedOn: null,
+  };
+
+  it("shows Off by default and a Turn on button that needs a reason and 'turn on images'", async () => {
+    const onSetFeature = jest.fn().mockResolvedValue({
+      ok: true,
+      value: { ...IMAGES_OFF, enabled: true, turnedOn: null },
+    });
+    render(
+      <PermissionsProvider permissions={["features.read", "features.manage"]}>
+        <FeatureSwitchesPanel switches={[...SAMPLE_SWITCHES, IMAGES_OFF]} onSetFeature={onSetFeature} />
+      </PermissionsProvider>
+    );
+    const row = screen.getByText("Image generation").closest("tr")!;
+    expect(within(row).getByText("Off")).toBeInTheDocument();
+    expect(within(row).getByText("Off by default")).toBeInTheDocument();
+    expect(within(row).queryByRole("button", { name: /Pause|Resume/ })).toBeNull();
+
+    fireEvent.click(within(row).getByRole("button", { name: "Turn on" }));
+    const dialog = screen.getByRole("dialog", { name: "Turn on Image generation?" });
+    const submit = within(dialog).getByRole("button", { name: "Turn on" });
+    fireEvent.change(within(dialog).getByLabelText(/Reason/i), { target: { value: "Creem approved images" } });
+    expect(submit).toBeDisabled();
+    fireEvent.change(within(dialog).getByPlaceholderText("turn on images"), {
+      target: { value: "turn on images" },
+    });
+    expect(submit).not.toBeDisabled();
+    fireEvent.click(submit);
+    await waitFor(() => expect(onSetFeature).toHaveBeenCalledTimes(1));
+    expect(onSetFeature.mock.calls[0]![0]).toMatchObject({
+      key: "imageGeneration",
+      enabled: true,
+      reason: "Creem approved images",
+      confirmPhrase: "turn on images",
+    });
+  });
+
+  it("once on, shows who turned it on and a Turn off button without a typed phrase", () => {
+    const on: FeatureSwitchView = {
+      ...IMAGES_OFF,
+      enabled: true,
+      turnedOn: {
+        reason: "Creem approved images",
+        since: "2026-12-16T10:00:00.000Z",
+        by: { adminId: "adm_1", adminName: "Ola", adminEmail: "ola@vyraxity.example", userId: null },
+      },
+    };
+    render(
+      <PermissionsProvider permissions={["features.read", "features.manage"]}>
+        <FeatureSwitchesPanel switches={[on]} />
+      </PermissionsProvider>
+    );
+    const row = screen.getByText("Image generation").closest("tr")!;
+    expect(within(row).getByText("On")).toBeInTheDocument();
+    expect(within(row).getByText("Creem approved images")).toBeInTheDocument();
+    fireEvent.click(within(row).getByRole("button", { name: "Turn off" }));
+    const dialog = screen.getByRole("dialog", { name: "Turn off Image generation?" });
+    expect(within(dialog).queryByPlaceholderText(/turn/)).toBeNull();
   });
 });
