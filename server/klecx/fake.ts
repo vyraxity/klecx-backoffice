@@ -43,6 +43,11 @@ import type {
   KlecxUserSearchResult,
 } from "@/lib/schemas/klecx/users";
 import recorded from "@/lib/klecx/recorded-meta.json";
+import {
+  TICKET_STATUSES,
+  type KlecxSupportTicket,
+  type TicketStatus,
+} from "@/lib/schemas/klecx/support";
 
 /**
  * An in-process fake of Klecx's admin API (Step 2.2), for tests and local
@@ -119,6 +124,22 @@ type FakeState = {
   costMonths: Map<string, Partial<FakeCostPeriod>>;
   /** Step 3.4: stored bytes captured per day (yyyy-mm-dd). */
   storedBytes: Map<string, number>;
+  /** Step 4.5: support tickets, by id. */
+  tickets: Map<string, FakeTicket>;
+};
+
+/** Step 4.5: a support ticket as Klecx stores it (the detail's own fields). */
+export type FakeTicket = {
+  id: string;
+  topic: string;
+  status: TicketStatus;
+  createdAt: string;
+  userId: string | null;
+  email: string;
+  message: string;
+  diagnostics: KlecxSupportTicket["diagnostics"];
+  screenshots: KlecxSupportTicket["screenshots"];
+  refund: KlecxSupportTicket["refund"];
 };
 
 /** The numeric fields of Klecx's `/costs/summary` period (Step 3.2). */
@@ -159,7 +180,79 @@ function freshState(): FakeState {
     requests: [],
     costMonths: new Map(),
     storedBytes: new Map(),
+    tickets: new Map(demoTickets().map((t) => [t.id, t])),
   };
+}
+
+/** A grey placeholder image (the fake can't sign Cloudinary links; `data:` is allowed by the CSP). */
+const FAKE_SCREENSHOT =
+  "data:image/svg+xml;utf8," +
+  encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="100%" height="100%" fill="#d4d4d8"/><text x="50%" y="50%" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#3f3f46">Screenshot (fake Klecx)</text></svg>'
+  );
+
+/** Step 4.5: the demo person's support requests (local walkthroughs). */
+function demoTickets(): FakeTicket[] {
+  const at = (hoursAgo: number) =>
+    new Date(Date.now() - hoursAgo * 3_600_000).toISOString();
+  return [
+    {
+      id: "tkt_demo_billing",
+      topic: "billing",
+      status: "OPEN",
+      createdAt: at(30),
+      userId: DEMO_USER_ID,
+      email: "demo.person@example.com",
+      message:
+        "I was charged twice for my Standard plan this month. Could you refund the second payment?",
+      diagnostics: {
+        appVersion: "1.0.0",
+        build: "demo",
+        clientTimestamp: at(30),
+        userAgent: "Mozilla/5.0 (Macintosh) Chrome/131",
+        language: "en-GB",
+        screen: "1440x900",
+        timeZone: "Africa/Lagos",
+        hasActiveSession: true,
+      },
+      screenshots: [
+        { id: "shot_demo_1", mime: "image/png", bytes: 182_000, width: 1280, height: 800, url: FAKE_SCREENSHOT },
+      ],
+      refund: {
+        eligible: true,
+        rule: "renewal_7d",
+        creditsUsedPct: 0,
+        daysSincePayment: 2,
+        paymentNumber: 3,
+        previousRefunds: 0,
+        paidAt: at(48),
+      },
+    },
+    {
+      id: "tkt_demo_bug",
+      topic: "bug",
+      status: "IN_PROGRESS",
+      createdAt: at(5),
+      userId: DEMO_USER_ID,
+      email: "demo.person@example.com",
+      message: "Read aloud stops after the first paragraph on my phone.",
+      diagnostics: null,
+      screenshots: [],
+      refund: null,
+    },
+    {
+      id: "tkt_demo_signed_out",
+      topic: "account",
+      status: "OPEN",
+      createdAt: at(72),
+      userId: null,
+      email: "locked.out@example.com",
+      message: "I can't sign in any more: I lost access to my Google account.",
+      diagnostics: null,
+      screenshots: [],
+      refund: null,
+    },
+  ];
 }
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -264,6 +357,7 @@ function demoUser(): FakeUser {
       counts: {
         ...detail.counts,
         ownedWorkspaces: 4,
+        supportTickets: 2,
         collaborators: 1,
         collaboratorLimit: 1,
       },
@@ -849,6 +943,114 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
     });
   },
 
+  // ── Step 4.5: support tickets ───────────────────────────────────────────
+  "GET /api/v1/admin/support-tickets": ({ query, claims }) => {
+    const pii = claims.perms.includes("users.pii");
+    const status = query.get("status");
+    const topic = query.get("topic");
+    const userId = query.get("userId");
+    const newest = query.get("order") === "newest";
+    const limit = Math.min(Math.max(Number(query.get("limit") ?? 50) || 50, 1), 100);
+    const cursor = query.get("cursor");
+    const scoped = [...state.tickets.values()].filter(
+      (t) => (!topic || t.topic === topic) && (!userId || t.userId === userId)
+    );
+    const counts = Object.fromEntries(TICKET_STATUSES.map((s) => [s, 0])) as Record<TicketStatus, number>;
+    for (const t of scoped) counts[t.status] += 1;
+    const sorted = scoped
+      .filter((t) => !status || t.status === status)
+      .sort((a, b) => (a.createdAt === b.createdAt ? a.id.localeCompare(b.id) : a.createdAt.localeCompare(b.createdAt)));
+    if (newest) sorted.reverse();
+    let start = 0;
+    if (cursor) {
+      const i = sorted.findIndex((t) => t.id === cursor);
+      if (i < 0) return fail(400, "invalid_cursor", "Unknown cursor");
+      start = i + 1;
+    }
+    const page = sorted.slice(start, start + limit);
+    return ok({
+      items: page.map((t) => ({
+        id: t.id,
+        topic: t.topic,
+        status: t.status,
+        createdAt: t.createdAt,
+        userId: t.userId,
+        email: pii ? t.email : maskEmail(t.email),
+        emailMasked: !pii,
+        screenshotCount: t.screenshots.length,
+      })),
+      nextCursor: start + limit < sorted.length ? page[page.length - 1]!.id : null,
+      counts,
+    });
+  },
+
+  "GET /api/v1/admin/support-tickets/:id": ({ params, claims }) => {
+    const t = state.tickets.get(params.id!);
+    if (!t) return fail(404, "not_found", "Support ticket not found");
+    const pii = claims.perms.includes("users.pii");
+    const u = t.userId ? state.users.get(t.userId) : undefined;
+    const d = u?.detail;
+    return ok({
+      id: t.id,
+      topic: t.topic,
+      status: t.status,
+      createdAt: t.createdAt,
+      userId: t.userId,
+      email: pii ? t.email : maskEmail(t.email),
+      emailMasked: !pii,
+      message: t.message,
+      diagnostics: t.diagnostics,
+      screenshots: t.screenshots,
+      screenshotLinksExpireAt:
+        t.screenshots.length > 0 ? new Date(Date.now() + 600_000).toISOString() : null,
+      screenshotsDeleteAfter: new Date(new Date(t.createdAt).getTime() + 90 * 86_400_000).toISOString(),
+      person: d
+        ? {
+            id: d.id,
+            deleted: d.state.deletedAt !== null,
+            suspended: d.state.suspendedAt !== null,
+            effectivePlan: d.effectivePlan,
+            subscription: d.subscription
+              ? {
+                  plan: d.subscription.plan,
+                  status: d.subscription.status,
+                  cancelAtPeriodEnd: d.subscription.cancelAtPeriodEnd,
+                  currentPeriodEnd: d.subscription.currentPeriodEnd,
+                }
+              : null,
+          }
+        : null,
+      refund: t.topic === "billing" && d ? t.refund : null,
+    });
+  },
+
+  "PATCH /api/v1/admin/support-tickets/:id": ({ params, body, claims }) => {
+    const t = state.tickets.get(params.id!);
+    if (!t) return fail(404, "not_found", "Support ticket not found");
+    const parsed = z.object({ status: z.enum(TICKET_STATUSES) }).strict().safeParse(body);
+    if (!parsed.success) return fail(422, "validation_error", "Invalid status");
+    const previousStatus = t.status;
+    if (previousStatus === parsed.data.status)
+      return ok({ id: t.id, status: t.status, previousStatus, changed: false });
+    t.status = parsed.data.status;
+    const u = t.userId ? state.users.get(t.userId) : undefined;
+    if (u) {
+      u.audit.unshift({
+        id: `fake-audit-${randomUUID().slice(0, 12)}`,
+        createdAt: new Date().toISOString(),
+        action: "ADMIN_SET_TICKET_STATUS",
+        actorType: "ADMIN",
+        actorUserId: null,
+        adminId: claims.sub,
+        adminEmail: claims.email,
+        targetId: u.detail.id,
+        reason: claims.reason ?? null,
+        ids: { ticketId: t.id },
+      });
+    }
+    return ok({ id: t.id, status: t.status, previousStatus, changed: true });
+  },
+
   "GET /api/v1/admin/users/:id/costs": ({ params, query }) => {
     const u = state.users.get(params.id!);
     if (!u) return fail(404, "not_found", "User not found");
@@ -956,6 +1158,28 @@ export const fakeKlecx = {
       sessions: input.sessions ?? [],
     });
     return id;
+  },
+  /** Step 4.5: adds a support ticket; missing fields get defaults. Returns its id. */
+  addTicket(input: Partial<FakeTicket> = {}): string {
+    const id = input.id ?? `tkt_${randomUUID().slice(0, 12)}`;
+    state.tickets.set(id, {
+      id,
+      topic: "general",
+      status: "OPEN",
+      createdAt: new Date().toISOString(),
+      userId: null,
+      email: `${id}@example.com`,
+      message: "Test support request",
+      diagnostics: null,
+      screenshots: [],
+      refund: null,
+      ...input,
+    });
+    return id;
+  },
+  /** Step 4.5: a ticket as the fake holds it (tests). */
+  ticket(id: string): FakeTicket | undefined {
+    return state.tickets.get(id);
   },
   get requests(): readonly RecordedRequest[] {
     return state.requests;

@@ -43,7 +43,9 @@ export function buildCsp(nonce: string, opts: { dev?: boolean } = {}): string {
     ["script-src", ["'self'", `'nonce-${nonce}'`, "'strict-dynamic'", ...(opts.dev ? ["'unsafe-eval'"] : [])]],
     // Tailwind and Radix set inline styles; styles can't run code.
     ["style-src", ["'self'", "'unsafe-inline'"]],
-    ["img-src", ["'self'", "data:", "blob:"]],
+    // Step 4.5: support-ticket screenshots are Klecx's signed private links on
+    // Cloudinary's API host (valid 10 minutes), shown on the ticket page.
+    ["img-src", ["'self'", "data:", "blob:", "https://api.cloudinary.com"]],
     ["font-src", ["'self'", "data:"]],
     // Hot reload in development.
     ["connect-src", ["'self'", ...(opts.dev ? ["ws:", "wss:"] : [])]],

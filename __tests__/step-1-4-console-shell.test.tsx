@@ -128,10 +128,16 @@ describe("<ConsoleShell>", () => {
       } else {
         expect(within(sidebar).queryByRole("link", { name: "People" })).toBeNull();
       }
-      for (const emptyGroup of [
-        "Support",
-        "Billing",
-      ]) {
+      // Support → Inbox (Step 4.5) needs support.read.
+      if (role.permissions.includes("support.read")) {
+        expect(
+          within(sidebar).getByRole("link", { name: "Inbox" })
+        ).toBeInTheDocument();
+      } else {
+        expect(within(sidebar).queryByRole("link", { name: "Inbox" })).toBeNull();
+        expect(within(sidebar).queryByText("Support")).toBeNull();
+      }
+      for (const emptyGroup of ["Billing"]) {
         expect(within(sidebar).queryByText(emptyGroup)).toBeNull();
       }
       // Costs (Steps 3.3, 3.4) shows with costs.read, costs.accounts or costs.manage.

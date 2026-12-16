@@ -105,7 +105,8 @@ describe("permission-filtered navigation", () => {
       // People (Step 4.1) needs users.read; groups without screens yet are hidden.
       const people = role.permissions.includes("users.read");
       expect(groups.includes("People")).toBe(people);
-      expect(groups).not.toContain("Support");
+      // Support → Inbox (Step 4.5) needs support.read.
+      expect(groups.includes("Support")).toBe(role.permissions.includes("support.read"));
       expect(groups).not.toContain("Billing");
       // Operations → Feature switches (Step 6.1) needs features.read.
       const features = role.permissions.includes("features.read");
@@ -130,6 +131,7 @@ describe("permission-filtered navigation", () => {
           "/",
           "/people",
           "/people/reserved-usernames",
+          "/support",
           "/operations/features",
           "/approvals",
           "/admins",
@@ -141,6 +143,7 @@ describe("permission-filtered navigation", () => {
         expect(hrefs.filter((h) => !h.startsWith("/costs"))).toEqual([
           "/",
           ...(people ? ["/people", "/people/reserved-usernames"] : []),
+          ...(role.permissions.includes("support.read") ? ["/support"] : []),
           ...(features ? ["/operations/features"] : []),
           "/approvals",
         ]);

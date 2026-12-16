@@ -93,6 +93,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     anyOf: ["users.read"],
     icon: "at-sign",
   },
+  // Step 4.5.
+  {
+    href: "/support",
+    label: "Inbox",
+    group: "Support",
+    anyOf: ["support.read"],
+    icon: "life-buoy",
+  },
   // Costs: Steps 3.3 (Summary, Explorer, Plans, Top accounts) and 3.4.
   {
     href: "/costs",

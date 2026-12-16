@@ -37,6 +37,10 @@ export const ROUTE_PERMISSIONS: Record<
   "/people/[userId]": "users.read",
   "/people/[userId]/costs": "costs.accounts",
   "/people/[userId]/audit": "users.read",
+  // Step 4.5: support.
+  "/people/[userId]/support": "support.read",
+  "/support": "support.read",
+  "/support/[ticketId]": "support.read",
   // Costs (Step 3.4).
   "/costs/pnl": "costs.read",
   "/costs/vendors": "costs.manage",
