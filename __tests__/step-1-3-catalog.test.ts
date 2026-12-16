@@ -222,6 +222,7 @@ describe("navigation", () => {
       "People",
       "Reserved usernames",
       "Deletions",
+      "Inbox",
       "Summary",
       "Explorer",
       "Plans",
@@ -252,6 +253,7 @@ describe("navigation", () => {
       "People",
       "Reserved usernames",
       "Deletions",
+      "Inbox",
       "Feature switches",
       "Approvals",
     ]);

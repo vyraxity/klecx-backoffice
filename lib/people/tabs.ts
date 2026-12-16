@@ -24,7 +24,7 @@ export const PERSON_TAB_REGISTRY: readonly PersonTabEntry[] = [
   { tab: "overview", label: "Overview", anyOf: ["users.read"], order: 10 },
   // billing: 20 (Step 5.1) · credits: 30 (Step 5.2)
   { tab: "costs", label: "Costs", anyOf: ["costs.accounts"], order: 40 },
-  // support: 50 (Step 4.5)
+  { tab: "support", label: "Support", anyOf: ["support.read"], order: 50 },
   { tab: "exports", label: "Exports", anyOf: ["exports.manage"], order: 60 },
   { tab: "audit", label: "History", anyOf: ["users.read"], order: 90 },
 ];

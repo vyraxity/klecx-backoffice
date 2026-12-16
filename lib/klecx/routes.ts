@@ -206,6 +206,22 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     path: "/api/v1/admin/usage/snapshot",
     permission: "costs.read",
   },
+  // Step 4.5 — support tickets.
+  {
+    method: "GET",
+    path: "/api/v1/admin/support-tickets",
+    permission: "support.read",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/support-tickets/:id",
+    permission: "support.read",
+  },
+  {
+    method: "PATCH",
+    path: "/api/v1/admin/support-tickets/:id",
+    permission: "support.manage",
+  },
 ];
 
 /** `/api/v1/admin/users/:id/suspend` → a RegExp matching one concrete path. */

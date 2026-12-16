@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "vyraxity/klecx step/bo-4-4-deletions-exports merged with dev (ADMIN_ROUTES, 2026-12-16; includes Steps 3.2, 4.1, 4.2, 4.3, 4.4 and 6.1)",
+  "recordedFrom": "vyraxity/klecx step/bo-4-5-support-tickets merged with dev (ADMIN_ROUTES, 2026-12-16; includes Steps 3.2, 4.1, 4.2, 4.3, 4.4, 4.5 and 6.1)",
   "meta": {
     "environment": "klecx-local",
     "version": null,
@@ -158,6 +158,21 @@
         "method": "DELETE",
         "path": "/api/v1/admin/users/:id/sign-in-methods/:provider",
         "permission": "users.security"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/support-tickets",
+        "permission": "support.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/support-tickets/:id",
+        "permission": "support.read"
+      },
+      {
+        "method": "PATCH",
+        "path": "/api/v1/admin/support-tickets/:id",
+        "permission": "support.manage"
       },
       {
         "method": "GET",

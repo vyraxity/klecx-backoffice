@@ -146,31 +146,54 @@ export async function editUserNote(
  * Step 4.4: deletes every note about `klecxUserIds` (accounts Klecx erased),
  * audited `user_note.erased` per person with the count; `adminId` null = the
  * system (the daily job), else the admin who erased the account. Returns how
- * many notes went.
+ * many notes went. Step 4.5: notes on that person's support tickets
+ * (`ticket_notes`, Klecx erases the tickets with the account) go too, counted
+ * in the total and as `ticketNotesDeleted` in the audit row.
  */
 export async function deleteNotesOfErasedAccounts(
   klecxUserIds: readonly string[],
   by: { adminId: string | null; requestId: string; ip?: string | null }
 ): Promise<number> {
   if (klecxUserIds.length === 0) return 0;
-  const counts = await db.userNote.groupBy({
-    by: ["klecxUserId"],
-    where: { klecxUserId: { in: [...klecxUserIds] } },
-    _count: { _all: true },
-  });
-  if (counts.length === 0) return 0;
+  const ids = [...klecxUserIds];
+  const [userCounts, ticketCounts] = await Promise.all([
+    db.userNote.groupBy({
+      by: ["klecxUserId"],
+      where: { klecxUserId: { in: ids } },
+      _count: { _all: true },
+    }),
+    db.ticketNote.groupBy({
+      by: ["klecxUserId"],
+      where: { klecxUserId: { in: ids } },
+      _count: { _all: true },
+    }),
+  ]);
+  const people = new Map<string, { notes: number; ticketNotes: number }>();
+  for (const c of userCounts)
+    people.set(c.klecxUserId, { notes: c._count._all, ticketNotes: 0 });
+  for (const c of ticketCounts) {
+    if (!c.klecxUserId) continue;
+    const row = people.get(c.klecxUserId) ?? { notes: 0, ticketNotes: 0 };
+    row.ticketNotes = c._count._all;
+    people.set(c.klecxUserId, row);
+  }
+  if (people.size === 0) return 0;
+  const targets = [...people.keys()];
   return db.$transaction(async (tx) => {
-    const res = await tx.userNote.deleteMany({
-      where: { klecxUserId: { in: counts.map((c) => c.klecxUserId) } },
+    const notes = await tx.userNote.deleteMany({
+      where: { klecxUserId: { in: targets } },
     });
-    for (const c of counts) {
+    const ticketNotes = await tx.ticketNote.deleteMany({
+      where: { klecxUserId: { in: targets } },
+    });
+    for (const [klecxUserId, c] of people) {
       await audit(
         {
           adminId: by.adminId,
           action: "user_note.erased",
           targetType: "user",
-          targetId: c.klecxUserId,
-          metadata: { notesDeleted: c._count._all },
+          targetId: klecxUserId,
+          metadata: { notesDeleted: c.notes, ticketNotesDeleted: c.ticketNotes },
           result: "ok",
           requestId: by.requestId,
           ip: by.ip ?? null,
@@ -178,6 +201,6 @@ export async function deleteNotesOfErasedAccounts(
         tx
       );
     }
-    return res.count;
+    return notes.count + ticketNotes.count;
   });
 }
