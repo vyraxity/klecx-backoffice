@@ -22,6 +22,7 @@ import recorded from "@/lib/klecx/recorded-meta.json";
  */
 
 const live = process.env.KLECX_CONTRACT_LIVE === "true";
+const LIVE_META_TIMEOUT_MS = 30_000;
 
 async function liveMeta(): Promise<KlecxMeta> {
   const { resetEnvForTests } = await import("@/server/env");
@@ -75,9 +76,13 @@ async function liveMeta(): Promise<KlecxMeta> {
 
 describe(`Klecx contract (${live ? "live meta" : "recorded meta"})`, () => {
   let meta: KlecxMeta;
+  // The client waits up to KLECX_TIMEOUT_MS (10 s) and retries a GET once, so
+  // a preview Klecx that is cold-starting or redeploying can take ~20 s to
+  // answer: Jest's default 5 s hook timeout failed the live job before the
+  // client's own timeout could. 30 s covers both attempts.
   beforeAll(async () => {
     meta = live ? await liveMeta() : klecxMetaSchema.parse(recorded.meta);
-  });
+  }, LIVE_META_TIMEOUT_MS);
 
   it("every permission Klecx knows is in the catalog", () => {
     expect(meta.permissions.filter((p) => !isPermission(p))).toEqual([]);
