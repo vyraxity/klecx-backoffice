@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "vyraxity/klecx step/bo-4-4-deletions-exports (ADMIN_ROUTES, 2026-12-12; includes Steps 3.2, 4.1, 4.2, 4.4 and 6.1)",
+  "recordedFrom": "vyraxity/klecx step/bo-4-4-deletions-exports merged with dev (ADMIN_ROUTES, 2026-12-16; includes Steps 3.2, 4.1, 4.2, 4.3, 4.4 and 6.1)",
   "meta": {
     "environment": "klecx-local",
     "version": null,
@@ -143,6 +143,21 @@
         "method": "POST",
         "path": "/api/v1/admin/exports/:id/rerun",
         "permission": "exports.manage"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/users/:id/change-email",
+        "permission": "users.security"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/users/:id/send-password-link",
+        "permission": "users.security"
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v1/admin/users/:id/sign-in-methods/:provider",
+        "permission": "users.security"
       },
       {
         "method": "GET",
