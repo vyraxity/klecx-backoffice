@@ -141,3 +141,43 @@ export async function editUserNote(
     );
   });
 }
+
+/**
+ * Step 4.4: deletes every note about `klecxUserIds` (accounts Klecx erased),
+ * audited `user_note.erased` per person with the count; `adminId` null = the
+ * system (the daily job), else the admin who erased the account. Returns how
+ * many notes went.
+ */
+export async function deleteNotesOfErasedAccounts(
+  klecxUserIds: readonly string[],
+  by: { adminId: string | null; requestId: string; ip?: string | null }
+): Promise<number> {
+  if (klecxUserIds.length === 0) return 0;
+  const counts = await db.userNote.groupBy({
+    by: ["klecxUserId"],
+    where: { klecxUserId: { in: [...klecxUserIds] } },
+    _count: { _all: true },
+  });
+  if (counts.length === 0) return 0;
+  return db.$transaction(async (tx) => {
+    const res = await tx.userNote.deleteMany({
+      where: { klecxUserId: { in: counts.map((c) => c.klecxUserId) } },
+    });
+    for (const c of counts) {
+      await audit(
+        {
+          adminId: by.adminId,
+          action: "user_note.erased",
+          targetType: "user",
+          targetId: c.klecxUserId,
+          metadata: { notesDeleted: c._count._all },
+          result: "ok",
+          requestId: by.requestId,
+          ip: by.ip ?? null,
+        },
+        tx
+      );
+    }
+    return res.count;
+  });
+}

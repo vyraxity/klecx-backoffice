@@ -4,7 +4,8 @@ import type { z } from "zod";
 import { db } from "@/server/db/client";
 import { audit } from "@/server/audit";
 import { errInfo, log } from "@/server/log";
-import { auditRefusal, Refused, type Actor } from "@/server/authz/permissions";
+import { auditRefusal, Refused, type Actor, type AdminAccess } from "@/server/authz/permissions";
+import type { Permission } from "@/lib/permissions/catalog";
 import { getKlecxConfig, type KlecxConfig } from "@/server/klecx/config";
 import {
   signKlecxToken,
@@ -185,6 +186,47 @@ export async function klecxFor(actor: Actor): Promise<KlecxClient> {
     permissions: actor.access.permissions,
     requestId: actor.requestId,
   });
+}
+
+/** The `sub` and `email` Klecx sees for the backoffice's own scheduled jobs. */
+export const SYSTEM_KLECX_ADMIN_ID = "system";
+export const SYSTEM_KLECX_EMAIL = "system@backoffice.invalid";
+
+/**
+ * A **read-only** Klecx client for scheduled jobs, which have no staff member
+ * (Step 4.4: the erased-notes clean-up). Only GET, only routes needing one of
+ * `permissions`; a write is a programming error. Klecx sees `sub: "system"`.
+ */
+export function klecxForSystem(
+  permissions: readonly Permission[],
+  requestId: string
+): Pick<KlecxClient, "get" | "config"> {
+  const access: AdminAccess = {
+    adminId: SYSTEM_KLECX_ADMIN_ID,
+    permissions: new Set(permissions),
+    roleKeys: [],
+    isOwner: false,
+    isAdminRole: false,
+    creditAdjustLimit: null,
+    creditAdjustDailyLimit: null,
+  };
+  const actor: Actor = { id: SYSTEM_KLECX_ADMIN_ID, sessionId: "system", access, requestId, ip: null };
+  const client = createKlecxClient(actor, {
+    adminId: SYSTEM_KLECX_ADMIN_ID,
+    email: SYSTEM_KLECX_EMAIL,
+    permissions,
+    requestId,
+  });
+  return {
+    config: client.config,
+    get: (path, schema) => {
+      const { route } = resolve("GET", path, client.config);
+      // A refusal would be audited under a staff id that doesn't exist.
+      if (route.permission && !access.permissions.has(route.permission))
+        throw new Error(`System Klecx client: ${path} needs ${route.permission}`);
+      return client.get(path, schema);
+    },
+  };
 }
 
 export function createKlecxClient(

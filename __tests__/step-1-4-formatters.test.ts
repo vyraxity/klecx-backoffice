@@ -130,6 +130,7 @@ describe("permission-filtered navigation", () => {
           "/",
           "/people",
           "/people/reserved-usernames",
+          "/people/deletions",
           "/operations/features",
           "/approvals",
           "/admins",
@@ -141,6 +142,8 @@ describe("permission-filtered navigation", () => {
         expect(hrefs.filter((h) => !h.startsWith("/costs"))).toEqual([
           "/",
           ...(people ? ["/people", "/people/reserved-usernames"] : []),
+          // Step 4.4: People → Deletions needs users.deletion.
+          ...(perms.includes("users.deletion") ? ["/people/deletions"] : []),
           ...(features ? ["/operations/features"] : []),
           "/approvals",
         ]);
