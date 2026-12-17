@@ -141,6 +141,7 @@ describe("permission-filtered navigation", () => {
           "/people/member-limit-graces",
           "/people/blocked-domains",
           "/support",
+          "/billing/events",
           "/billing/disputes",
           "/billing/adjustments",
           "/operations/features",
@@ -163,7 +164,7 @@ describe("permission-filtered navigation", () => {
             ? ["/people/blocked-domains"]
             : []),
           ...(role.permissions.includes("support.read") ? ["/support"] : []),
-          ...(perms.includes("billing.read") ? ["/billing/disputes"] : []),
+          ...(perms.includes("billing.read") ? ["/billing/events", "/billing/disputes"] : []),
           ...(perms.includes("credits.read") ? ["/billing/adjustments"] : []),
           ...(features ? ["/operations/features"] : []),
           "/approvals",
