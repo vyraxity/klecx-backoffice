@@ -19,6 +19,7 @@ import {
   LifeBuoy,
   Plug,
   Receipt,
+  RefreshCw,
   ScrollText,
   SlidersHorizontal,
   Shield,
@@ -55,6 +56,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   "user-x": UserX,
   clock: Clock,
   ban: Ban,
+  "refresh-cw": RefreshCw,
 };
 
 export function isNavItemActive(

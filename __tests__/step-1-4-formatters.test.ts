@@ -143,6 +143,7 @@ describe("permission-filtered navigation", () => {
           "/support",
           "/billing/events",
           "/billing/disputes",
+          "/billing/drift",
           "/billing/adjustments",
           "/operations/features",
           "/approvals",
@@ -164,7 +165,7 @@ describe("permission-filtered navigation", () => {
             ? ["/people/blocked-domains"]
             : []),
           ...(role.permissions.includes("support.read") ? ["/support"] : []),
-          ...(perms.includes("billing.read") ? ["/billing/events", "/billing/disputes"] : []),
+          ...(perms.includes("billing.read") ? ["/billing/events", "/billing/disputes", "/billing/drift"] : []),
           ...(perms.includes("credits.read") ? ["/billing/adjustments"] : []),
           ...(features ? ["/operations/features"] : []),
           "/approvals",

@@ -54,6 +54,8 @@ export const ROUTE_PERMISSIONS: Record<
   // Step 5.3: billing events.
   "/billing/events": "billing.read",
   "/billing/events/[eventId]": "billing.read",
+  // Step 5.5: billing drifts.
+  "/billing/drift": "billing.read",
   // Step 5.2: credits.
   "/people/[userId]/credits": "credits.read",
   "/billing/adjustments": "credits.read",
