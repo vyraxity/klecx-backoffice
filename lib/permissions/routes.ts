@@ -71,6 +71,7 @@ export const ROUTE_PERMISSIONS: Record<
   "/api/audit/export": "admins.read",
   "/api/costs/export": "costs.read",
   "/api/people/[userId]/credit-history": "credits.read",
+  "/api/subscriptions/[id]/dispute-evidence": "billing.read",
 };
 
 /**
