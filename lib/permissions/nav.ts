@@ -110,6 +110,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     anyOf: ["support.read"],
     icon: "life-buoy",
   },
+  // Step 5.2.
+  {
+    href: "/billing/adjustments",
+    label: "Adjustments",
+    group: "Billing",
+    anyOf: ["credits.read"],
+    icon: "credit-card",
+  },
   // Costs: Steps 3.3 (Summary, Explorer, Plans, Top accounts) and 3.4.
   {
     href: "/costs",

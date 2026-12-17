@@ -47,6 +47,16 @@ export async function signKlecxToken(
      * after checking the approval in the database.
      */
     ipReveal?: { subject: string; approvalId: string };
+    /**
+     * Step 5.2: the credit-adjustment limits of the admin's roles and, for an
+     * approved four-eyes adjustment, its id and exact delta (Klecx's claim
+     * `credits` + `approvalId`). Only the client adds it, for the adjust route.
+     */
+    credits?: {
+      limit: number | null;
+      dailyLimit: number | null;
+      approval?: { id: string; delta: number };
+    };
     now?: Date;
   }
 ): Promise<string> {
@@ -67,6 +77,16 @@ export async function signKlecxToken(
       ? {
           ipSubject: input.ipReveal.subject,
           approvalId: input.ipReveal.approvalId,
+        }
+      : {}),
+    ...(input.credits
+      ? {
+          credits: {
+            limit: input.credits.limit,
+            dailyLimit: input.credits.dailyLimit,
+            ...(input.credits.approval ? { approvedDelta: input.credits.approval.delta } : {}),
+          },
+          ...(input.credits.approval ? { approvalId: input.credits.approval.id } : {}),
         }
       : {}),
   })

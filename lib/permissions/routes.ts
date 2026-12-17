@@ -44,6 +44,9 @@ export const ROUTE_PERMISSIONS: Record<
   "/people/[userId]/support": "support.read",
   "/support": "support.read",
   "/support/[ticketId]": "support.read",
+  // Step 5.2: credits.
+  "/people/[userId]/credits": "credits.read",
+  "/billing/adjustments": "credits.read",
   // Costs (Step 3.4).
   "/costs/pnl": "costs.read",
   "/costs/vendors": "costs.manage",
@@ -57,6 +60,7 @@ export const ROUTE_PERMISSIONS: Record<
   // API routes (app/api/…/route.ts).
   "/api/audit/export": "admins.read",
   "/api/costs/export": "costs.read",
+  "/api/people/[userId]/credit-history": "credits.read",
 };
 
 /**

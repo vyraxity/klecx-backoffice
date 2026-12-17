@@ -60,6 +60,13 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     path: "/api/v1/admin/users/:id/costs",
     permission: "costs.accounts",
   },
+  // Step 5.2 — credits, history, usage and adjustments.
+  { method: "GET", path: "/api/v1/admin/users/:id/credits", permission: "credits.read" },
+  { method: "POST", path: "/api/v1/admin/users/:id/credits/adjust", permission: "credits.adjust" },
+  { method: "GET", path: "/api/v1/admin/users/:id/credit-history", permission: "credits.read" },
+  { method: "GET", path: "/api/v1/admin/users/:id/usage/summary", permission: "credits.read" },
+  { method: "GET", path: "/api/v1/admin/users/:id/usage/timeseries", permission: "credits.read" },
+  { method: "GET", path: "/api/v1/admin/users/:id/usage/by-member", permission: "credits.read" },
   {
     method: "POST",
     path: "/api/v1/admin/users/:id/suspend",

@@ -137,8 +137,11 @@ describe("<ConsoleShell>", () => {
         expect(within(sidebar).queryByRole("link", { name: "Inbox" })).toBeNull();
         expect(within(sidebar).queryByText("Support")).toBeNull();
       }
-      for (const emptyGroup of ["Billing"]) {
-        expect(within(sidebar).queryByText(emptyGroup)).toBeNull();
+      // Billing → Adjustments (Step 5.2) needs credits.read.
+      if (role.permissions.includes("credits.read")) {
+        expect(within(sidebar).getByRole("link", { name: "Adjustments" })).toBeInTheDocument();
+      } else {
+        expect(within(sidebar).queryByText("Billing")).toBeNull();
       }
       // Costs (Steps 3.3, 3.4) shows with costs.read, costs.accounts or costs.manage.
       const hasCosts = role.permissions.some(
