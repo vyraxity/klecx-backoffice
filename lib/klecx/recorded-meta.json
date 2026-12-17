@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "vyraxity/klecx step/bo-5-2-credits (ADMIN_ROUTES, 2026-12-17; includes Steps 3.2, 4.1, 4.2, 4.3, 4.4, 4.5, 5.1, 5.2 and 6.1)",
+  "recordedFrom": "vyraxity/klecx dev with step/bo-5-2-credits (ADMIN_ROUTES, 2026-12-17; includes Steps 3.2, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 5.1, 5.2 and 6.1)",
   "meta": {
     "environment": "klecx-local",
     "version": null,
@@ -173,6 +173,21 @@
         "method": "PATCH",
         "path": "/api/v1/admin/support-tickets/:id",
         "permission": "support.manage"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/member-limit-graces",
+        "permission": "users.read"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/users/:id/member-limit-grace/extend",
+        "permission": "collaborators.manage"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/users/:id/member-limit-grace/restore",
+        "permission": "collaborators.manage"
       },
       {
         "method": "GET",

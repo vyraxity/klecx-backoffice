@@ -229,6 +229,22 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     path: "/api/v1/admin/support-tickets/:id",
     permission: "support.manage",
   },
+  // Step 4.6 — collaborator-limit grace periods.
+  {
+    method: "GET",
+    path: "/api/v1/admin/member-limit-graces",
+    permission: "users.read",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/users/:id/member-limit-grace/extend",
+    permission: "collaborators.manage",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/users/:id/member-limit-grace/restore",
+    permission: "collaborators.manage",
+  },
   // Step 5.1 — subscriptions and their actions.
   {
     method: "GET",

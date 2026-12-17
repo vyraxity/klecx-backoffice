@@ -8,6 +8,7 @@ import {
   UserX,
   BarChart3,
   CheckCircle2,
+  Clock,
   Coins,
   CreditCard,
   DollarSign,
@@ -49,6 +50,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   "toggle-left": ToggleLeft,
   "at-sign": AtSign,
   "user-x": UserX,
+  clock: Clock,
 };
 
 export function isNavItemActive(

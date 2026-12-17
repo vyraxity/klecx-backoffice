@@ -122,7 +122,11 @@ describe("Step 4.2 — Reserved usernames", () => {
 
   it("is in the People nav group with users.read, and People isn't highlighted on it", () => {
     const people = navFor(new Set(["users.read"])).find((s) => s.group === "People")!;
-    expect(people.items.map((i) => i.href)).toEqual(["/people", "/people/reserved-usernames"]);
+    expect(people.items.map((i) => i.href)).toEqual([
+      "/people",
+      "/people/reserved-usernames",
+      "/people/member-limit-graces",
+    ]);
     const [p] = people.items;
     expect(isNavItemActive("/people/reserved-usernames", p!.href, p!.exact, p!.exclude)).toBe(false);
     expect(isNavItemActive("/people/usr_1/costs", p!.href, p!.exact, p!.exclude)).toBe(true);
