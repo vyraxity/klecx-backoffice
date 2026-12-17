@@ -292,9 +292,52 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     path: "/api/v1/admin/subscriptions/:id/clear-dispute",
     permission: "billing.manage",
   },
+  // Step 5.4 — dispute evidence pack.
+  {
+    method: "GET",
+    path: "/api/v1/admin/subscriptions/:id/dispute-evidence",
+    permission: "billing.read",
+  },
   {
     method: "POST",
     path: "/api/v1/admin/refund-approvals",
+    permission: "billing.manage",
+  },
+  // Step 5.3 — billing events inbox, re-run, checkouts.
+  {
+    method: "GET",
+    path: "/api/v1/admin/billing-events",
+    permission: "billing.read",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/billing-events/:id",
+    permission: "billing.read",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/billing-events/:id/rerun",
+    permission: "billing.manage",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/users/:id/checkouts",
+    permission: "billing.read",
+  },
+  // Step 5.5 — subscriptions out of step with Creem.
+  {
+    method: "GET",
+    path: "/api/v1/admin/billing-drifts",
+    permission: "billing.read",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/billing-drifts/:id/resync",
+    permission: "billing.manage",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/billing-drifts/:id/dismiss",
     permission: "billing.manage",
   },
   // Step 4.7 — blocked sign-up email domains.

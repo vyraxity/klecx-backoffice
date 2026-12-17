@@ -151,6 +151,8 @@ type RequestOptions = {
 };
 
 export const SIGN_IN_IPS_ROUTE = "/api/v1/admin/users/:id/sign-in-ips";
+export const DISPUTE_EVIDENCE_ROUTE =
+  "/api/v1/admin/subscriptions/:id/dispute-evidence";
 export const CREDIT_ADJUST_ROUTE = "/api/v1/admin/users/:id/credits/adjust";
 
 export type KlecxClient = {
@@ -339,7 +341,7 @@ export function createKlecxClient(
   };
 }
 
-/** An IP reveal is signed only for its own route and person, and only while the approval holds. */
+/** An IP reveal is signed only for its own routes and person, and only while the approval holds. */
 async function checkIpReveal(
   actor: Actor,
   method: KlecxMethod,
@@ -348,10 +350,14 @@ async function checkIpReveal(
   reveal: { subject: string; approvalId: string }
 ) {
   const pathname = url?.pathname ?? "";
-  const expected = SIGN_IN_IPS_ROUTE.replace(
+  const expectedSignInIps = SIGN_IN_IPS_ROUTE.replace(
     ":id",
     encodeURIComponent(reveal.subject)
   );
+  const routeAllowed =
+    (route.path === SIGN_IN_IPS_ROUTE &&
+      (url === null || pathname === expectedSignInIps)) ||
+    route.path === DISPUTE_EVIDENCE_ROUTE;
   const approval = await db.approvalRequest.findFirst({
     where: {
       id: reveal.approvalId,
@@ -363,12 +369,7 @@ async function checkIpReveal(
     },
     select: { id: true },
   });
-  if (
-    method !== "GET" ||
-    route.path !== SIGN_IN_IPS_ROUTE ||
-    (url !== null && pathname !== expected) ||
-    !approval
-  ) {
+  if (method !== "GET" || !routeAllowed || !approval) {
     await auditRefusal(
       actor,
       "user.ips_viewed",

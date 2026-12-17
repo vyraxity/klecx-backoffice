@@ -6,6 +6,9 @@ import { DateTime, EmptyState, KeyValue, StatusBadge } from "@/components/shared
 import { KlecxErrorBox } from "@/components/people/klecx-error";
 import { SubscriptionActionButton } from "@/components/billing/subscription-action-button";
 import { REFUND_RULE_LABELS, formatCents, intervalLabel, planLabel, subscriptionStatusView } from "@/lib/billing/labels";
+import { buttonVariants } from "@/components/ui/button";
+import { getIpRevealState } from "@/server/services/people";
+import { PersonCheckouts } from "@/components/billing/person-checkouts";
 import { loadActor } from "../load";
 
 export const metadata: Metadata = { title: "Person billing" };
@@ -15,16 +18,21 @@ const fmt = (n: number) => n.toLocaleString("en-US");
 /**
  * The person's **Billing** tab (guide Step 5.1, `ADMIN_CONSOLE.md` §1, §5,
  * §6, §12, `billing.read`): the subscription and effective plan, the refund
- * check against the policy, recorded refund approvals, and with
- * `billing.manage` the actions (cancel at period end / now, change plan with
- * a preview of the credits, clear a dispute, record a refund approval).
- * Step 5.3 adds this person's billing events and checkouts below.
+ * check against the policy, recorded refund approvals, dispute evidence
+ * download (Step 5.4, `ADMIN_CONSOLE.md` §2), and with `billing.manage` the
+ * actions (cancel at period end / now, change plan with a preview of the
+ * credits, clear a dispute, record a refund approval).
+ * Step 5.3: this person's checkouts (with their events side by side) and
+ * billing events below, also when there is no subscription.
  */
 export default async function PersonBillingPage({ params }: { params: Promise<{ userId: string }> }) {
   const { access } = await requirePermission("billing.read");
   const userId = decodeURIComponent((await params).userId);
   const actor = await loadActor();
-  const res = await klecxResult(() => getUserSubscription(actor, userId));
+  const [res, ipReveal] = await Promise.all([
+    klecxResult(() => getUserSubscription(actor, userId)),
+    getIpRevealState(actor, userId),
+  ]);
   if (res.error) return <KlecxErrorBox error={res.error} />;
   const data = res.data;
   const sub = data.subscription;
@@ -77,6 +85,30 @@ export default async function PersonBillingPage({ params }: { params: Promise<{ 
               { label: "Klecx subscription id", value: sub.id, mono: true },
             ]}
           />
+
+          {sub.status === "DISPUTED" ? (
+            <section aria-labelledby="dispute-evidence-heading" className="bg-card flex flex-col gap-2 rounded-lg border p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 id="dispute-evidence-heading" className="text-sm font-semibold">
+                    Dispute evidence pack
+                  </h2>
+                  <p className="text-muted-foreground text-xs">
+                    ZIP with billing events, consent to immediate start, credit ledger, usage counts (no content), terms version, and sign-in dates.
+                    {ipReveal?.active
+                      ? " Your approved IP reveal is active: sign-in IP addresses will be included."
+                      : " Sign-in IP addresses are omitted unless you have an approved IP reveal for this person."}
+                  </p>
+                </div>
+                <a
+                  href={`/api/subscriptions/${encodeURIComponent(sub.id)}/dispute-evidence?userId=${encodeURIComponent(userId)}`}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  Download evidence
+                </a>
+              </div>
+            </section>
+          ) : null}
 
           {manage ? (
             <section aria-labelledby="billing-actions" className="bg-card flex flex-col gap-3 rounded-lg border p-4">
@@ -191,6 +223,7 @@ export default async function PersonBillingPage({ params }: { params: Promise<{ 
           </section>
         </>
       )}
+      <PersonCheckouts actor={actor} userId={userId} manage={manage} linkPeople={access.permissions.has("users.read")} />
     </div>
   );
 }

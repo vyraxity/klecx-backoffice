@@ -186,3 +186,135 @@ export const klecxRefundApprovalResultSchema = z.object({
   createdAt: z.string(),
   refund: klecxRefundEligibilitySchema,
 });
+
+// ── Step 5.4: dispute evidence pack ────────────────────────────────────────
+
+export const klecxDisputeEvidenceEventSchema = z.object({
+  id: z.string(),
+  provider: z.string(),
+  providerEventId: z.string(),
+  type: z.string(),
+  status: z.string(),
+  error: z.string().nullable(),
+  receivedAt: z.string(),
+  processedAt: z.string().nullable(),
+  transactionId: z.string().nullable(),
+  subscriptionId: z.string().nullable(),
+  customerId: z.string().nullable(),
+  refundId: z.string().nullable(),
+  disputeId: z.string().nullable(),
+  grossPaymentCents: z.number().int(),
+  taxCents: z.number().int(),
+  refundExTaxCents: z.number().int(),
+  disputeExTaxCents: z.number().int(),
+});
+
+export const klecxDisputeEvidenceConsentSchema = z.object({
+  id: z.string(),
+  kind: z.string(),
+  plan: z.string(),
+  interval: z.enum(BILLING_INTERVALS),
+  version: z.string(),
+  checkoutId: z.string().nullable(),
+  createdAt: z.string(),
+});
+
+export const klecxDisputeEvidenceLedgerSchema = z.object({
+  id: z.string(),
+  type: z.string(),
+  planDelta: z.number().int(),
+  topupDelta: z.number().int(),
+  planAfter: z.number().int(),
+  topupAfter: z.number().int(),
+  generationId: z.string().nullable(),
+  reason: z.string().nullable(),
+  estimated: z.boolean(),
+  createdAt: z.string(),
+});
+
+export const klecxDisputeEvidenceSignInSchema = z.object({
+  createdAt: z.string(),
+  lastActiveAt: z.string(),
+  expiresAt: z.string(),
+  active: z.boolean(),
+  deviceLabel: z.string().nullable(),
+  country: z.string().nullable(),
+  client: z.string().nullable(),
+  ipAddress: z.string().nullable(),
+});
+
+/** `GET /api/v1/admin/subscriptions/:id/dispute-evidence?paymentId=` (`billing.read`). */
+export const klecxDisputeEvidenceSchema = z.object({
+  generatedAt: z.string(),
+  subscription: z.object({
+    id: z.string(),
+    userId: z.string(),
+    plan: z.string(),
+    interval: z.enum(BILLING_INTERVALS),
+    status: z.string(),
+    currentPeriodStart: z.string().nullable(),
+    currentPeriodEnd: z.string().nullable(),
+    cancelAtPeriodEnd: z.boolean(),
+    providerCustomerId: z.string().nullable(),
+    providerSubscriptionId: z.string().nullable(),
+    createdAt: z.string(),
+    updatedAt: z.string(),
+  }),
+  account: z.object({
+    userId: z.string(),
+    email: z.string(),
+    emailMasked: z.boolean(),
+    emailVerified: z.boolean(),
+    createdAt: z.string(),
+    deletedAt: z.string().nullable(),
+    suspendedAt: z.string().nullable(),
+  }),
+  terms: z.object({
+    version: z.string(),
+    consentVersionCurrent: z.string(),
+    refundPolicyPath: z.string(),
+  }),
+  payment: z.object({
+    paymentId: z.string().nullable(),
+    transactionId: z.string().nullable(),
+    paidAt: z.string().nullable(),
+    creditsGranted: z.number().int().nullable(),
+    periodStart: z.string(),
+    periodEnd: z.string(),
+  }),
+  refundEligibility: klecxRefundEligibilitySchema,
+  billingEvents: z.array(klecxDisputeEvidenceEventSchema),
+  consents: z.array(klecxDisputeEvidenceConsentSchema),
+  creditLedger: z.array(klecxDisputeEvidenceLedgerSchema),
+  creditLedgerTruncated: z.boolean(),
+  usage: z.object({
+    totalCalls: z.number().int(),
+    totalCreditsCharged: z.number().int(),
+    byKind: z.array(
+      z.object({
+        kind: z.string(),
+        calls: z.number().int(),
+        creditsCharged: z.number().int(),
+      })
+    ),
+    byDay: z.array(
+      z.object({
+        day: z.string(),
+        calls: z.number().int(),
+        creditsCharged: z.number().int(),
+      })
+    ),
+    activityCounts: z.array(
+      z.object({
+        action: z.string(),
+        count: z.number().int(),
+        firstAt: z.string(),
+        lastAt: z.string(),
+      })
+    ),
+  }),
+  ipsIncluded: z.boolean(),
+  ipRevealApprovalId: z.string().nullable(),
+  signIns: z.array(klecxDisputeEvidenceSignInSchema),
+});
+export type KlecxDisputeEvidence = z.infer<typeof klecxDisputeEvidenceSchema>;

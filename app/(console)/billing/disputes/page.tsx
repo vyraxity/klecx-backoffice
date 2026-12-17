@@ -72,9 +72,17 @@ export default async function DisputesPage({ searchParams }: { searchParams: Pro
                     <td className="px-3 py-2">{s.currentPeriodEnd ? <DateTime value={s.currentPeriodEnd} /> : "—"}</td>
                     <td className="px-3 py-2 font-mono text-xs">{s.providerSubscriptionId ?? "—"}</td>
                     <td className="px-3 py-2 text-end">
-                      {manage && s.actions.clearDispute ? (
-                        <SubscriptionActionButton kind="clear_dispute" userId={s.userId} subscriptionId={s.id} target={`Klecx account ${s.userId}`} />
-                      ) : null}
+                      <div className="flex flex-wrap justify-end gap-2">
+                        <a
+                          href={`/api/subscriptions/${encodeURIComponent(s.id)}/dispute-evidence?userId=${encodeURIComponent(s.userId)}`}
+                          className={buttonVariants({ variant: "outline", size: "sm" })}
+                        >
+                          Download evidence
+                        </a>
+                        {manage && s.actions.clearDispute ? (
+                          <SubscriptionActionButton kind="clear_dispute" userId={s.userId} subscriptionId={s.id} target={`Klecx account ${s.userId}`} />
+                        ) : null}
+                      </div>
                     </td>
                   </tr>
                 ))}

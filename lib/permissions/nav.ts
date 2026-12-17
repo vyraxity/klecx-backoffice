@@ -41,6 +41,8 @@ export type NavIconName =
   | "clock"
   | "coins"
   | "ban"
+  | "inbox"
+  | "refresh-cw"
   | "target";
 
 export type NavItem = {
@@ -135,6 +137,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     anyOf: ["support.read"],
     icon: "life-buoy",
   },
+  // Step 5.3.
+  {
+    href: "/billing/events",
+    label: "Events inbox",
+    group: "Billing",
+    anyOf: ["billing.read"],
+    icon: "inbox",
+  },
   // Step 5.1.
   {
     href: "/billing/disputes",
@@ -142,6 +152,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "Billing",
     anyOf: ["billing.read"],
     icon: "credit-card",
+  },
+  // Step 5.5.
+  {
+    href: "/billing/drift",
+    label: "Drift",
+    group: "Billing",
+    anyOf: ["billing.read"],
+    icon: "refresh-cw",
   },
   // Step 5.2.
   {

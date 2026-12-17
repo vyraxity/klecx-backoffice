@@ -19,6 +19,7 @@ import {
   LifeBuoy,
   Plug,
   Receipt,
+  RefreshCw,
   ScrollText,
   SlidersHorizontal,
   Shield,
@@ -27,6 +28,7 @@ import {
   Trophy,
   Users,
   type LucideIcon,
+  Inbox,
 } from "lucide-react";
 import type { NavGroupSection, NavIconName } from "@/lib/permissions/nav";
 import { cn } from "@/lib/utils";
@@ -37,6 +39,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   "life-buoy": LifeBuoy,
   "credit-card": CreditCard,
   coins: Coins,
+  inbox: Inbox,
   "dollar-sign": DollarSign,
   "bar-chart-3": BarChart3,
   layers: Layers,
@@ -54,6 +57,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   "user-x": UserX,
   clock: Clock,
   ban: Ban,
+  "refresh-cw": RefreshCw,
   target: Target,
 };
 
