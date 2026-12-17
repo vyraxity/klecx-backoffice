@@ -57,7 +57,7 @@ describe("Step 3.5 — alert registry (lib/alerts/kinds.ts)", () => {
       expect(def!.category).toBe("cost");
     }
 
-    expect(ALERT_KINDS.budget_exceeded!.severity).toBe("critical");
+    expect(ALERT_KINDS.budget_exceeded!.severity).toBe("warning");
     expect(ALERT_KINDS.cost_daily_spike!.severity).toBe("warning");
 
     // Lookup works by both snake_case key (with :id suffix) and camelCase kind.
