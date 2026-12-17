@@ -1,5 +1,7 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
+import { db } from "@/server/db/client";
+import { audit } from "@/server/audit";
 import { authorize, Refused, type Actor } from "@/server/authz/permissions";
 import { klecxFor } from "@/server/klecx/client";
 import { KLECX_USER_ID } from "@/server/services/people";
@@ -15,11 +17,13 @@ import {
   klecxCancelSubscriptionSchema,
   klecxChangePlanSchema,
   klecxClearDisputeSchema,
+  klecxDisputeEvidenceSchema,
   klecxRefundApprovalResultSchema,
   klecxSubscriptionListSchema,
   klecxUserSubscriptionSchema,
   type BillingInterval,
   type DisputeResolution,
+  type KlecxDisputeEvidence,
   type KlecxSubscriptionList,
   type KlecxUserSubscription,
   type PaidPlan,
@@ -28,10 +32,13 @@ import {
 
 /**
  * Subscriptions and their actions (guide Step 5.1, `ADMIN_CONSOLE.md` §1, §5,
- * §6, §12).
+ * §6, §12) and dispute evidence packs (Step 5.4, `ADMIN_CONSOLE.md` §2).
  *
  * - The person's **Billing** tab: `getUserSubscription()` (`billing.read`).
  * - Billing → **Disputes**: `listDisputes()` (`billing.read`).
+ * - Dispute evidence pack: `getDisputeEvidence()` (`billing.read`; attaches
+ *   an active approved IP reveal for the person when the admin holds one,
+ *   and audits the download in both apps).
  * - Actions (`billing.manage`, a reason, an idempotency key; the Klecx client
  *   writes this app's audit row with Klecx's result): `cancelSubscription()`
  *   (at the period end, or now), `changePlan()` (up or down, with the
@@ -42,6 +49,7 @@ import {
  */
 
 const SUBSCRIPTION_ID = /^[A-Za-z0-9_-]{1,64}$/;
+const PAYMENT_ID = /^[A-Za-z0-9_.:-]{1,128}$/;
 const NOTE_MIN = 3;
 const NOTE_MAX = 1000;
 /** Klecx's `adminRefundApprovalSchema` limit: $10,000. */
@@ -89,6 +97,84 @@ export async function listDisputes(actor: Actor, cursor?: string): Promise<Klecx
   if (cursor && SUBSCRIPTION_ID.test(cursor)) qs.set("cursor", cursor);
   const klecx = await klecxFor(actor);
   return klecx.get(`/api/v1/admin/subscriptions?${qs}`, klecxSubscriptionListSchema);
+}
+
+/**
+ * Step 5.4 — Dispute evidence pack (`ADMIN_CONSOLE.md` §2, `billing.read`).
+ * If `userId` is provided and this admin currently holds an approved, unexpired
+ * `ip_reveal` for that person (and `users.ip.request`), signs `ipSubject` +
+ * `approvalId` into the token so Klecx includes sign-in IP addresses; otherwise
+ * Klecx leaves every `ipAddress` null. Audited in both apps.
+ */
+export async function getDisputeEvidence(
+  actor: Actor,
+  subscriptionId: string,
+  opts: { userId?: string; paymentId?: string } = {}
+): Promise<KlecxDisputeEvidence> {
+  await authorize(actor, "billing.read", {
+    action: "subscription.dispute_evidence_downloaded",
+    targetType: opts.userId && KLECX_USER_ID.test(opts.userId) ? "user" : "subscription",
+    targetId: opts.userId && KLECX_USER_ID.test(opts.userId) ? opts.userId : subscriptionId,
+  });
+  checkSubscriptionId(subscriptionId);
+  const paymentId = opts.paymentId?.trim();
+  if (paymentId && !PAYMENT_ID.test(paymentId)) {
+    throw new Refused("invalid", "Invalid payment id.");
+  }
+  const userId = opts.userId?.trim();
+  let ipReveal: { subject: string; approvalId: string } | undefined;
+  if (
+    userId &&
+    KLECX_USER_ID.test(userId) &&
+    actor.access.permissions.has("users.ip.request")
+  ) {
+    const active = await db.approvalRequest.findFirst({
+      where: {
+        kind: "ip_reveal",
+        requesterId: actor.id,
+        targetUserId: userId,
+        status: "APPROVED",
+        validUntil: { gt: new Date() },
+      },
+      orderBy: { validUntil: "desc" },
+      select: { id: true },
+    });
+    if (active) {
+      ipReveal = { subject: userId, approvalId: active.id };
+    }
+  }
+
+  const qs = paymentId ? `?${new URLSearchParams({ paymentId })}` : "";
+  const klecx = await klecxFor(actor);
+  const { data } = await klecx.request(
+    "GET",
+    `${subPath(subscriptionId, "dispute-evidence")}${qs}`,
+    klecxDisputeEvidenceSchema,
+    ipReveal ? { ipReveal } : undefined
+  );
+
+  await audit({
+    adminId: actor.id,
+    action: "subscription.dispute_evidence_downloaded",
+    permission: "billing.read",
+    targetType: "user",
+    targetId: data.subscription.userId,
+    metadata: {
+      subscriptionId: data.subscription.id,
+      paymentId: paymentId ?? null,
+      transactionId: data.payment.transactionId,
+      ipsIncluded: data.ipsIncluded,
+      approvalId: data.ipRevealApprovalId,
+      billingEvents: data.billingEvents.length,
+      creditLedgerRows: data.creditLedger.length,
+      signIns: data.signIns.length,
+    },
+    result: "ok",
+    requestId: actor.requestId,
+    ip: actor.ip,
+  });
+
+  return data;
 }
 
 // ── Actions ────────────────────────────────────────────────────────────────

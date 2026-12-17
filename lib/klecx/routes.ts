@@ -271,6 +271,12 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     path: "/api/v1/admin/subscriptions/:id/clear-dispute",
     permission: "billing.manage",
   },
+  // Step 5.4 — dispute evidence pack.
+  {
+    method: "GET",
+    path: "/api/v1/admin/subscriptions/:id/dispute-evidence",
+    permission: "billing.read",
+  },
   {
     method: "POST",
     path: "/api/v1/admin/refund-approvals",
