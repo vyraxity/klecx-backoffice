@@ -58,6 +58,15 @@ import {
   resetFakeCredits,
   setFakeCredits,
 } from "@/server/klecx/fake-credits";
+import {
+  addFakeBillingEvent,
+  addFakeCheckout,
+  fakeBillingEvent,
+  fakeBillingEventRoutes,
+  resetFakeBillingEvents,
+  type FakeBillingEvent,
+  type FakeCheckout,
+} from "@/server/klecx/fake-billing-events";
 
 /**
  * An in-process fake of Klecx's admin API (Step 2.2), for tests and local
@@ -894,6 +903,7 @@ function demoUser(): FakeUser {
 
 let state = freshState();
 resetFakeCredits(DEMO_USER_ID);
+resetFakeBillingEvents(DEMO_USER_ID);
 
 // ── Route handlers ─────────────────────────────────────────────────────────
 
@@ -988,6 +998,17 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
     person: (id) => {
       const u = state.users.get(id);
       return u ? { deleted: u.detail.state.deletedAt !== null } : null;
+    },
+    audit: (id, claims, action) => {
+      const u = state.users.get(id);
+      if (u) fakeAudit(u, action, claims);
+    },
+  }),
+  // Step 5.3 — billing events and checkouts (`server/klecx/fake-billing-events.ts`).
+  ...fakeBillingEventRoutes({
+    person: (id) => {
+      const u = state.users.get(id);
+      return u ? { email: u.detail.profile.email, deleted: u.detail.state.deletedAt !== null } : null;
     },
     audit: (id, claims, action) => {
       const u = state.users.get(id);
@@ -2509,6 +2530,19 @@ export const fakeKlecx = {
   reset() {
     state = freshState();
     resetFakeCredits(DEMO_USER_ID);
+    resetFakeBillingEvents(DEMO_USER_ID);
+  },
+  /** Step 5.3: a stored billing event in the fake (defaults: an unmatched `subscription.paid`). */
+  addBillingEvent(e: Partial<FakeBillingEvent> & { id: string }) {
+    return addFakeBillingEvent(e);
+  },
+  /** Step 5.3: a checkout a person started. */
+  addCheckout(c: Partial<FakeCheckout> & { id: string; userId: string }) {
+    addFakeCheckout(c);
+  },
+  /** Step 5.3: a billing event as the fake has it now. */
+  billingEvent(id: string) {
+    return fakeBillingEvent(id);
   },
   /** Step 5.2: a person's credit balance in the fake (creates their credit account). */
   setCredits(userId: string, plan: number, topup = 0) {

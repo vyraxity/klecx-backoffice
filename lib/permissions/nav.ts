@@ -41,6 +41,7 @@ export type NavIconName =
   | "clock"
   | "coins"
   | "ban"
+  | "inbox"
   | "refresh-cw";
 
 export type NavItem = {
@@ -134,6 +135,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "Support",
     anyOf: ["support.read"],
     icon: "life-buoy",
+  },
+  // Step 5.3.
+  {
+    href: "/billing/events",
+    label: "Events inbox",
+    group: "Billing",
+    anyOf: ["billing.read"],
+    icon: "inbox",
   },
   // Step 5.1.
   {
