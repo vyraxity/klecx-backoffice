@@ -40,12 +40,20 @@ export const ROUTE_PERMISSIONS: Record<
   // Step 4.4.
   "/people/deletions": "users.deletion",
   "/people/[userId]/exports": "exports.manage",
+  // Step 4.6.
+  "/people/member-limit-graces": "users.read",
   // Step 4.7.
   "/people/blocked-domains": "signups.manage",
   // Step 4.5: support.
   "/people/[userId]/support": "support.read",
   "/support": "support.read",
   "/support/[ticketId]": "support.read",
+  // Step 5.1: subscriptions.
+  "/people/[userId]/billing": "billing.read",
+  "/billing/disputes": "billing.read",
+  // Step 5.2: credits.
+  "/people/[userId]/credits": "credits.read",
+  "/billing/adjustments": "credits.read",
   // Costs (Step 3.4).
   "/costs/pnl": "costs.read",
   "/costs/vendors": "costs.manage",
@@ -59,6 +67,7 @@ export const ROUTE_PERMISSIONS: Record<
   // API routes (app/api/…/route.ts).
   "/api/audit/export": "admins.read",
   "/api/costs/export": "costs.read",
+  "/api/people/[userId]/credit-history": "credits.read",
 };
 
 /**

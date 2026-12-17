@@ -208,6 +208,20 @@ describe("Step 4.7 — permissions and Klecx integration", () => {
       })
     ).rejects.toBeInstanceOf(KlecxError);
 
+    // A subdomain of a blocked or built-in domain is already blocked → 409 (review fix)
+    await expect(
+      addBlockedDomain(trust.actor, {
+        domain: "mail.abuse-inbox.example",
+        reason: "Covered by its parent",
+      })
+    ).rejects.toMatchObject({ status: 409, code: "domain_already_blocked" });
+    await expect(
+      addBlockedDomain(trust.actor, {
+        domain: "inbox.mailinator.com",
+        reason: "Covered by the built-in list",
+      })
+    ).rejects.toMatchObject({ status: 409, code: "domain_already_built_in" });
+
     // Remove the domain
     const removed = await removeBlockedDomain(trust.actor, {
       domain: "abuse-inbox.example",

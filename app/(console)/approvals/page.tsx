@@ -12,6 +12,7 @@ import {
   StatusBadge,
 } from "@/components/shared";
 import { DecideApproval } from "@/components/admin/decide-approval";
+import { RunAdjustmentButton } from "@/components/people/run-adjustment-button";
 import { personPath } from "@/lib/routes/people";
 
 export const metadata: Metadata = { title: "Approvals" };
@@ -176,6 +177,25 @@ export default async function ApprovalsPage({
                 ) : null}
               </dl>
               {r.canDecide ? <DecideApproval approvalId={r.id} /> : null}
+              {/* Step 5.2: an approved credit adjustment runs once, by the requester or the approver. */}
+              {r.kind === "credit_adjustment" &&
+              r.status === "APPROVED" &&
+              r.validUntil &&
+              r.validUntil > new Date() &&
+              access.permissions.has("credits.adjust") &&
+              (r.requester.id === access.adminId || r.decider?.id === access.adminId) ? (
+                <div className="mt-3 flex justify-end">
+                  <RunAdjustmentButton
+                    approvalId={r.id}
+                    target={`Klecx account ${r.targetUserId}`}
+                    change={
+                      r.payload && typeof r.payload === "object" && !Array.isArray(r.payload)
+                        ? `${String((r.payload as Record<string, unknown>).delta)} credits, ${String((r.payload as Record<string, unknown>).category)}`
+                        : "the approved change"
+                    }
+                  />
+                </div>
+              ) : null}
             </li>
           ))}
         </ul>

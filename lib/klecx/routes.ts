@@ -60,6 +60,13 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     path: "/api/v1/admin/users/:id/costs",
     permission: "costs.accounts",
   },
+  // Step 5.2 — credits, history, usage and adjustments.
+  { method: "GET", path: "/api/v1/admin/users/:id/credits", permission: "credits.read" },
+  { method: "POST", path: "/api/v1/admin/users/:id/credits/adjust", permission: "credits.adjust" },
+  { method: "GET", path: "/api/v1/admin/users/:id/credit-history", permission: "credits.read" },
+  { method: "GET", path: "/api/v1/admin/users/:id/usage/summary", permission: "credits.read" },
+  { method: "GET", path: "/api/v1/admin/users/:id/usage/timeseries", permission: "credits.read" },
+  { method: "GET", path: "/api/v1/admin/users/:id/usage/by-member", permission: "credits.read" },
   {
     method: "POST",
     path: "/api/v1/admin/users/:id/suspend",
@@ -221,6 +228,53 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     method: "PATCH",
     path: "/api/v1/admin/support-tickets/:id",
     permission: "support.manage",
+  },
+  // Step 4.6 — collaborator-limit grace periods.
+  {
+    method: "GET",
+    path: "/api/v1/admin/member-limit-graces",
+    permission: "users.read",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/users/:id/member-limit-grace/extend",
+    permission: "collaborators.manage",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/users/:id/member-limit-grace/restore",
+    permission: "collaborators.manage",
+  },
+  // Step 5.1 — subscriptions and their actions.
+  {
+    method: "GET",
+    path: "/api/v1/admin/users/:id/subscription",
+    permission: "billing.read",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/subscriptions",
+    permission: "billing.read",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/subscriptions/:id/cancel",
+    permission: "billing.manage",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/subscriptions/:id/change-plan",
+    permission: "billing.manage",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/subscriptions/:id/clear-dispute",
+    permission: "billing.manage",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/refund-approvals",
+    permission: "billing.manage",
   },
   // Step 4.7 — blocked sign-up email domains.
   {

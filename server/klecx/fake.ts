@@ -51,6 +51,13 @@ import {
 import type { KlecxDataExport } from "@/lib/schemas/klecx/deletions";
 import type { KlecxBlockedDomain } from "@/lib/schemas/klecx/blocked-domains";
 import { normalizeBlockedDomain } from "@/lib/people/blocked-domains";
+import type { KlecxRefundApproval } from "@/lib/schemas/klecx/subscriptions";
+import {
+  fakeCreditRoutes,
+  fakeCreditsOf,
+  resetFakeCredits,
+  setFakeCredits,
+} from "@/server/klecx/fake-credits";
 
 /**
  * An in-process fake of Klecx's admin API (Step 2.2), for tests and local
@@ -90,7 +97,14 @@ const DEFAULT_OFF_FEATURE_KEYS: readonly string[] = ["imageGeneration"];
 
 function initialFeatureState(key: string): KlecxFeatureState {
   const defaultEnabled = !DEFAULT_OFF_FEATURE_KEYS.includes(key);
-  return { key, enabled: defaultEnabled, defaultEnabled, disabledByEnv: false, paused: null, turnedOn: null };
+  return {
+    key,
+    enabled: defaultEnabled,
+    defaultEnabled,
+    disabledByEnv: false,
+    paused: null,
+    turnedOn: null,
+  };
 }
 
 type RecordedRequest = {
@@ -144,6 +158,54 @@ type FakeState = {
   tickets: Map<string, FakeTicket>;
   /** Step 4.7: admin-blocked sign-up email domains, by normalized domain. */
   blockedDomains: Map<string, KlecxBlockedDomain>;
+  /** Step 4.6: collaborator-limit grace periods, by ownerId. */
+  memberLimitGraces: Map<string, FakeMemberLimitGrace>;
+  /** Step 5.1: subscriptions, by our subscription id. */
+  subscriptions: Map<string, FakeSubscription>;
+};
+
+/** Step 4.6: a collaborator-limit grace period in the fake. */
+export type FakeMemberLimitGrace = {
+  id: string;
+  ownerId: string;
+  ownerName: string | null;
+  ownerEmail: string;
+  plan: "FREE" | "LITE" | "STANDARD" | "PRO";
+  collaborators: number;
+  limit: number;
+  currentLimit: number;
+  suspendedMembersCount: number;
+  graceEndsAt: string;
+  enforcedAt: string | null;
+  createdAt: string;
+};
+
+/** Step 5.1: a subscription as Klecx stores it, plus what the fake needs for its answers. */
+export type FakeSubscription = {
+  id: string;
+  userId: string;
+  plan: string;
+  interval: "month" | "year";
+  status: string;
+  currentPeriodStart: string | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  providerCustomerId: string | null;
+  providerSubscriptionId: string | null;
+  lastEventAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  disputedAt: string | null;
+  refund: {
+    eligible: boolean;
+    rule: "first_purchase_14d" | "renewal_7d" | "error" | null;
+    creditsUsedPct: number | null;
+    daysSincePayment: number | null;
+    paymentNumber: number;
+    previousRefunds: number;
+    paidAt: string | null;
+  };
+  refundApprovals: KlecxRefundApproval[];
 };
 
 /** Step 4.5: a support ticket as Klecx stores it (the detail's own fields). */
@@ -180,6 +242,27 @@ export type FakeCostPeriod = {
   breakageMicroUsd: number;
 };
 
+function demoMemberLimitGraces(): FakeMemberLimitGrace[] {
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  return [
+    {
+      id: "mlg_demo_active",
+      ownerId: DEMO_USER_ID,
+      ownerName: "Demo Person",
+      ownerEmail: "demo.person@example.com",
+      plan: "STANDARD",
+      collaborators: 3,
+      limit: 1,
+      currentLimit: 1,
+      suspendedMembersCount: 0,
+      graceEndsAt: new Date(now + 6 * day).toISOString(),
+      enforcedAt: null,
+      createdAt: new Date(now - 8 * day).toISOString(),
+    },
+  ];
+}
+
 function freshState(): FakeState {
   return {
     features: new Map(
@@ -188,6 +271,7 @@ function freshState(): FakeState {
     users: new Map([
       [DEMO_USER_ID, demoUser()],
       [DEMO_DELETED_USER_ID, demoDeletedUser()],
+      [DEMO_DISPUTED_USER_ID, demoDisputedUser()],
     ]),
     featureHistory: [],
     jtis: new Map(),
@@ -199,6 +283,10 @@ function freshState(): FakeState {
     costMonths: new Map(),
     storedBytes: new Map(),
     tickets: new Map(demoTickets().map((t) => [t.id, t])),
+    memberLimitGraces: new Map(
+      demoMemberLimitGraces().map((g) => [g.ownerId, g])
+    ),
+    subscriptions: new Map(demoSubscriptions().map((x) => [x.id, x])),
     exports: new Map([[DEMO_USER_ID, demoExports()]]),
     deletionErrors: new Map(),
     blockedDomains: new Map([
@@ -256,7 +344,14 @@ function demoTickets(): FakeTicket[] {
         hasActiveSession: true,
       },
       screenshots: [
-        { id: "shot_demo_1", mime: "image/png", bytes: 182_000, width: 1280, height: 800, url: FAKE_SCREENSHOT },
+        {
+          id: "shot_demo_1",
+          mime: "image/png",
+          bytes: 182_000,
+          width: 1280,
+          height: 800,
+          url: FAKE_SCREENSHOT,
+        },
       ],
       refund: {
         eligible: true,
@@ -369,7 +464,12 @@ function demoDeletedUser(): FakeUser {
   return {
     detail: {
       ...detail,
-      profile: { name: "Left Recently", email: "left.recently@example.com", emailMasked: false, username: "leftrecently" },
+      profile: {
+        name: "Left Recently",
+        email: "left.recently@example.com",
+        emailMasked: false,
+        username: "leftrecently",
+      },
       state: {
         ...detail.state,
         deletedAt: new Date(now - 3 * 86_400_000).toISOString(),
@@ -392,9 +492,213 @@ function demoExports(): { exports: KlecxDataExport[]; extraAllowed: boolean } {
   return {
     extraAllowed: false,
     exports: [
-      { id: "exp_demo_ready", status: "READY", bytes: 4_812_334, filesIncluded: 12, filesSkipped: 1, errorCode: null, createdAt: at(5), finishedAt: at(4.9), expiresAt: at(-19) },
-      { id: "exp_demo_failed", status: "FAILED", bytes: null, filesIncluded: 0, filesSkipped: 0, errorCode: "build_failed", createdAt: at(30), finishedAt: at(29.9), expiresAt: null },
+      {
+        id: "exp_demo_ready",
+        status: "READY",
+        bytes: 4_812_334,
+        filesIncluded: 12,
+        filesSkipped: 1,
+        errorCode: null,
+        createdAt: at(5),
+        finishedAt: at(4.9),
+        expiresAt: at(-19),
+      },
+      {
+        id: "exp_demo_failed",
+        status: "FAILED",
+        bytes: null,
+        filesIncluded: 0,
+        filesSkipped: 0,
+        errorCode: "build_failed",
+        createdAt: at(30),
+        finishedAt: at(29.9),
+        expiresAt: null,
+      },
     ],
+  };
+}
+
+/** Step 5.1: a person whose subscription is disputed (Billing → Disputes, local walkthroughs). */
+export const DEMO_DISPUTED_USER_ID = "usr_demo_disputed";
+
+/** Step 5.1: Klecx's `PLANS` allowances and collaborator limits, for the fake's answers. */
+const FAKE_PLANS = [
+  { key: "FREE", credits: 100, members: 0 },
+  { key: "LITE", credits: 800, members: 0 },
+  { key: "STANDARD", credits: 1800, members: 1 },
+  { key: "PRO", credits: 3500, members: 3 },
+];
+
+function demoDisputedUser(): FakeUser {
+  const detail = defaultUserDetail(DEMO_DISPUTED_USER_ID);
+  return {
+    detail: {
+      ...detail,
+      profile: {
+        name: "Disputed Demo",
+        email: "disputed.demo@example.com",
+        emailMasked: false,
+        username: "disputeddemo",
+      },
+      effectivePlan: "FREE",
+      generationBlocked: true,
+      credits: {
+        planBalance: 0,
+        topupBalance: 0,
+        total: 0,
+        allowancePlan: "FREE",
+        allowanceKey: null,
+      },
+    },
+    audit: [],
+    sessions: [],
+  };
+}
+
+function demoSubscriptions(): FakeSubscription[] {
+  const at = (days: number) =>
+    new Date(Date.now() - days * 86_400_000).toISOString();
+  const refund = {
+    eligible: false,
+    rule: null,
+    creditsUsedPct: null,
+    daysSincePayment: null,
+    paymentNumber: 0,
+    previousRefunds: 0,
+    paidAt: null,
+  };
+  return [
+    {
+      id: "subr_demo",
+      userId: DEMO_USER_ID,
+      plan: "STANDARD",
+      interval: "month",
+      status: "ACTIVE",
+      currentPeriodStart: at(10),
+      currentPeriodEnd: at(-20),
+      cancelAtPeriodEnd: false,
+      providerCustomerId: "cust_demo_123",
+      providerSubscriptionId: "sub_demo_123",
+      lastEventAt: at(10),
+      createdAt: at(70),
+      updatedAt: at(10),
+      disputedAt: null,
+      refund: {
+        eligible: true,
+        rule: "renewal_7d",
+        creditsUsedPct: 0,
+        daysSincePayment: 2,
+        paymentNumber: 3,
+        previousRefunds: 0,
+        paidAt: at(2),
+      },
+      refundApprovals: [],
+    },
+    {
+      id: "subr_demo_disputed",
+      userId: DEMO_DISPUTED_USER_ID,
+      plan: "PRO",
+      interval: "month",
+      status: "DISPUTED",
+      currentPeriodStart: at(12),
+      currentPeriodEnd: at(-18),
+      cancelAtPeriodEnd: false,
+      providerCustomerId: "cust_demo_disp",
+      providerSubscriptionId: "sub_demo_disp",
+      lastEventAt: at(3),
+      createdAt: at(40),
+      updatedAt: at(3),
+      disputedAt: at(3),
+      refund: {
+        ...refund,
+        paymentNumber: 2,
+        rule: "renewal_7d",
+        daysSincePayment: 12,
+        creditsUsedPct: 35,
+        paidAt: at(12),
+      },
+      refundApprovals: [],
+    },
+  ];
+}
+
+/** Like Klecx's `resolveSubscriptionPlan()` (no past-due grace end: enough for the fake). */
+function fakeEffectivePlan(x: FakeSubscription, now = Date.now()): string {
+  const periodOver =
+    x.currentPeriodEnd !== null && now >= Date.parse(x.currentPeriodEnd);
+  switch (x.status) {
+    case "ACTIVE":
+    case "TRIALING":
+      return x.cancelAtPeriodEnd && periodOver ? "FREE" : x.plan;
+    case "PAST_DUE":
+      return x.plan;
+    case "CANCELED":
+      return x.cancelAtPeriodEnd && x.currentPeriodEnd !== null && !periodOver
+        ? x.plan
+        : "FREE";
+    default:
+      return "FREE";
+  }
+}
+
+const FAKE_CANCELLABLE = ["ACTIVE", "TRIALING", "PAST_DUE", "PAUSED"];
+
+function fakeSubscriptionView(x: FakeSubscription) {
+  const periodOver =
+    x.currentPeriodEnd !== null && Date.now() >= Date.parse(x.currentPeriodEnd);
+  const hasProvider = x.providerSubscriptionId !== null;
+  return {
+    id: x.id,
+    userId: x.userId,
+    plan: x.plan,
+    interval: x.interval,
+    status: x.status,
+    currentPeriodStart: x.currentPeriodStart,
+    currentPeriodEnd: x.currentPeriodEnd,
+    cancelAtPeriodEnd: x.cancelAtPeriodEnd,
+    providerCustomerId: x.providerCustomerId,
+    providerSubscriptionId: x.providerSubscriptionId,
+    lastEventAt: x.lastEventAt,
+    createdAt: x.createdAt,
+    updatedAt: x.updatedAt,
+    actions: {
+      cancelAtPeriodEnd:
+        hasProvider &&
+        FAKE_CANCELLABLE.includes(x.status) &&
+        !x.cancelAtPeriodEnd &&
+        !periodOver,
+      cancelNow:
+        hasProvider &&
+        (FAKE_CANCELLABLE.includes(x.status) || x.status === "DISPUTED"),
+      changePlan:
+        hasProvider &&
+        ["ACTIVE", "TRIALING"].includes(x.status) &&
+        fakeEffectivePlan(x) !== "FREE" &&
+        !x.cancelAtPeriodEnd,
+      clearDispute: x.status === "DISPUTED",
+    },
+  };
+}
+
+/** Keeps the fake person's account page in step with their subscription. */
+function syncSubscriptionToUser(x: FakeSubscription) {
+  const u = state.users.get(x.userId);
+  if (!u) return;
+  u.detail = {
+    ...u.detail,
+    subscription: {
+      plan: x.plan,
+      interval: x.interval,
+      status: x.status,
+      currentPeriodStart: x.currentPeriodStart,
+      currentPeriodEnd: x.currentPeriodEnd,
+      cancelAtPeriodEnd: x.cancelAtPeriodEnd,
+      providerCustomerId: x.providerCustomerId,
+      providerSubscriptionId: x.providerSubscriptionId,
+      lastEventAt: x.lastEventAt,
+    },
+    effectivePlan: fakeEffectivePlan(x),
+    generationBlocked: x.status === "DISPUTED",
   };
 }
 
@@ -483,6 +787,7 @@ function demoUser(): FakeUser {
 }
 
 let state = freshState();
+resetFakeCredits(DEMO_USER_ID);
 
 // ── Route handlers ─────────────────────────────────────────────────────────
 
@@ -501,9 +806,17 @@ type FakeContext = {
     reason?: string;
     ipSubject?: string;
     approvalId?: string;
+    /** Step 5.2: credit-adjustment limits and an approved delta. */
+    credits?: {
+      limit: number | null;
+      dailyLimit: number | null;
+      approvedDelta?: number;
+    };
   };
   meta: KlecxMeta;
   audience: string;
+  /** The `Idempotency-Key` header (writes). */
+  idempotencyKey: string | null;
 };
 type FakeResult =
   | { status: number; data: unknown }
@@ -564,6 +877,17 @@ function fakeAudit(
 
 /** `"<METHOD> <pattern>"` → behaviour. */
 const FAKE_ROUTES: Record<string, FakeHandler> = {
+  // Step 5.2 — credits (`server/klecx/fake-credits.ts`).
+  ...fakeCreditRoutes({
+    person: (id) => {
+      const u = state.users.get(id);
+      return u ? { deleted: u.detail.state.deletedAt !== null } : null;
+    },
+    audit: (id, claims, action) => {
+      const u = state.users.get(id);
+      if (u) fakeAudit(u, action, claims);
+    },
+  }),
   // Overrides first; then Step 3.4's per-month numbers once a test set any
   // (`setCostMonth`, `setStoredBytes`); otherwise Step 3.3's demo data.
   "GET /api/v1/admin/costs/summary": ({ query }) => {
@@ -676,7 +1000,12 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
     const now = new Date().toISOString();
     const reason = parsed.data.reason?.trim() || null;
     // Like Klecx: a change is kept only while it differs from the default.
-    const change = { reason, since: now, byUserId: null, byAdminId: claims.sub };
+    const change = {
+      reason,
+      since: now,
+      byUserId: null,
+      byAdminId: claims.sub,
+    };
     const atDefault = parsed.data.enabled === current.defaultEnabled;
     const next: KlecxFeatureState = {
       ...current,
@@ -861,7 +1190,8 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
   // and adds an audit row like Klecx's, with the token's reason) ──────────
   "POST /api/v1/admin/users/:id/suspend": ({ params, body, claims }) =>
     actOn(params.id!, claims, "ADMIN_SUSPEND_USER", (d) => {
-      const b = body as { reason?: string; freezeCredits?: boolean } | undefined;
+      const b = body as
+        { reason?: string; freezeCredits?: boolean } | undefined;
       const now = new Date().toISOString();
       d.state.suspendedAt = d.state.suspendedAt ?? now;
       d.state.suspendedReason = b?.reason ?? null;
@@ -870,7 +1200,10 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
         d.state.creditsFrozenReason = b.reason ?? null;
       }
       d.account.activeSessions = 0;
-      return { suspendedAt: d.state.suspendedAt, creditsFrozen: Boolean(b?.freezeCredits) };
+      return {
+        suspendedAt: d.state.suspendedAt,
+        creditsFrozen: Boolean(b?.freezeCredits),
+      };
     }),
   "POST /api/v1/admin/users/:id/unsuspend": ({ params, claims }) =>
     actOn(params.id!, claims, "ADMIN_UNSUSPEND_USER", (d) => {
@@ -881,7 +1214,8 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
   "POST /api/v1/admin/users/:id/freeze-credits": ({ params, body, claims }) =>
     actOn(params.id!, claims, "ADMIN_FREEZE_CREDITS", (d) => {
       d.state.creditsFrozenAt = new Date().toISOString();
-      d.state.creditsFrozenReason = (body as { reason?: string })?.reason ?? null;
+      d.state.creditsFrozenReason =
+        (body as { reason?: string })?.reason ?? null;
       return { ok: true };
     }),
   "POST /api/v1/admin/users/:id/unfreeze-credits": ({ params, claims }) =>
@@ -895,13 +1229,23 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
       d.state.usernameChangeCount = 0;
       return { success: true };
     }),
-  "POST /api/v1/admin/users/:id/rename-username": ({ params, body, claims }) => {
-    const username = String((body as { username?: unknown })?.username ?? "").trim().toLowerCase();
-    if (!/^[a-z][a-z0-9_]{2,29}$/.test(username) || RESERVED_GROUP_NAMES.includes(username))
+  "POST /api/v1/admin/users/:id/rename-username": ({
+    params,
+    body,
+    claims,
+  }) => {
+    const username = String((body as { username?: unknown })?.username ?? "")
+      .trim()
+      .toLowerCase();
+    if (
+      !/^[a-z][a-z0-9_]{2,29}$/.test(username) ||
+      RESERVED_GROUP_NAMES.includes(username)
+    )
       return fail(400, "invalid_username", "This username is reserved.");
     const u = state.users.get(params.id!);
     if (!u) return fail(404, "not_found", "User not found");
-    if (u.detail.state.deletedAt) return fail(409, "account_deleted", "This account is deleted");
+    if (u.detail.state.deletedAt)
+      return fail(409, "account_deleted", "This account is deleted");
     if (u.detail.profile.username === username)
       return fail(409, "same_username", "That is already the username");
     for (const [id, other] of state.users)
@@ -913,8 +1257,14 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
       return { previous, username };
     });
   },
-  "POST /api/v1/admin/users/:id/reset-two-factor": ({ params, body, claims }) => {
-    const identityCheck = String((body as { identityCheck?: unknown })?.identityCheck ?? "").trim();
+  "POST /api/v1/admin/users/:id/reset-two-factor": ({
+    params,
+    body,
+    claims,
+  }) => {
+    const identityCheck = String(
+      (body as { identityCheck?: unknown })?.identityCheck ?? ""
+    ).trim();
     if (identityCheck.length < 10 || identityCheck.length > 1000)
       return fail(422, "validation_error", "identityCheck is required");
     return actOn(params.id!, claims, "ADMIN_RESET_TWO_FACTOR", (d) => {
@@ -954,7 +1304,9 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
       .filter((u) => u.detail.state.deletion !== null)
       .map((u) => {
         const d = u.detail.state.deletion!;
-        const err = d.purgedAt ? undefined : state.deletionErrors.get(u.detail.id);
+        const err = d.purgedAt
+          ? undefined
+          : state.deletionErrors.get(u.detail.id);
         return {
           userId: u.detail.id,
           status: d.purgedAt ? "purged" : err ? "failed" : "pending",
@@ -970,17 +1322,29 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
     return ok({ items, nextCursor: null });
   },
   "POST /api/v1/admin/users/:id/restore": ({ params, body, claims }) => {
-    const identityCheck = String((body as { identityCheck?: unknown })?.identityCheck ?? "").trim();
+    const identityCheck = String(
+      (body as { identityCheck?: unknown })?.identityCheck ?? ""
+    ).trim();
     if (identityCheck.length < 10 || identityCheck.length > 1000)
       return fail(422, "validation_error", "identityCheck is required");
     const u = state.users.get(params.id!);
     const d = u?.detail.state.deletion;
-    if (!u || !d || !u.detail.state.deletedAt) return fail(404, "not_found", "Account deletion not found");
-    if (d.purgedAt) return fail(409, "account_purged", "This account was already erased");
+    if (!u || !d || !u.detail.state.deletedAt)
+      return fail(404, "not_found", "Account deletion not found");
+    if (d.purgedAt)
+      return fail(409, "account_purged", "This account was already erased");
     if (state.deletionErrors.has(params.id!))
-      return fail(409, "purge_started", "An erase of this account was started; it can't be restored");
+      return fail(
+        409,
+        "purge_started",
+        "An erase of this account was started; it can't be restored"
+      );
     if (Date.parse(d.purgeAfter) <= Date.now())
-      return fail(409, "restore_window_over", "The account's restore period is over");
+      return fail(
+        409,
+        "restore_window_over",
+        "The account's restore period is over"
+      );
     return actOn(params.id!, claims, "ADMIN_RESTORE_ACCOUNT", (detail) => {
       detail.state.deletedAt = null;
       detail.state.deletion = null;
@@ -990,38 +1354,70 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
   "POST /api/v1/admin/users/:id/purge-deleted": ({ params, body, claims }) => {
     const u = state.users.get(params.id!);
     const d = u?.detail.state.deletion;
-    if (!u || !d || !u.detail.state.deletedAt) return fail(404, "not_found", "Account deletion not found");
+    if (!u || !d || !u.detail.state.deletedAt)
+      return fail(404, "not_found", "Account deletion not found");
     if (d.purgedAt) return ok({ purged: false });
     const force = Boolean((body as { force?: unknown })?.force);
     if (!force && Date.parse(d.purgeAfter) > Date.now())
-      return fail(409, "purge_not_due", "The account's grace period hasn't ended");
-    return actOn(params.id!, claims, "ADMIN_PURGE_DELETED_ACCOUNT", (detail) => {
-      detail.state.deletion = { ...d, purgedAt: new Date().toISOString() };
-      detail.profile = { name: "Deleted user", email: `deleted+${detail.id}@deleted.invalid`, emailMasked: false, username: null };
-      state.deletionErrors.delete(detail.id);
-      state.exports.delete(detail.id);
-      return { purged: true };
-    });
+      return fail(
+        409,
+        "purge_not_due",
+        "The account's grace period hasn't ended"
+      );
+    return actOn(
+      params.id!,
+      claims,
+      "ADMIN_PURGE_DELETED_ACCOUNT",
+      (detail) => {
+        detail.state.deletion = { ...d, purgedAt: new Date().toISOString() };
+        detail.profile = {
+          name: "Deleted user",
+          email: `deleted+${detail.id}@deleted.invalid`,
+          emailMasked: false,
+          username: null,
+        };
+        state.deletionErrors.delete(detail.id);
+        state.exports.delete(detail.id);
+        return { purged: true };
+      }
+    );
   },
   "GET /api/v1/admin/users/purged": ({ query }) => {
     const since = Date.parse(query.get("since") ?? "");
-    if (Number.isNaN(since)) return fail(422, "validation_error", "since must be a date");
+    if (Number.isNaN(since))
+      return fail(422, "validation_error", "since must be a date");
     const items = [...state.users.values()]
-      .map((u) => ({ id: u.detail.id, purgedAt: u.detail.state.deletion?.purgedAt ?? null }))
-      .filter((i): i is { id: string; purgedAt: string } => i.purgedAt !== null && Date.parse(i.purgedAt) >= since)
+      .map((u) => ({
+        id: u.detail.id,
+        purgedAt: u.detail.state.deletion?.purgedAt ?? null,
+      }))
+      .filter(
+        (i): i is { id: string; purgedAt: string } =>
+          i.purgedAt !== null && Date.parse(i.purgedAt) >= since
+      )
       .sort((a, b) => a.purgedAt.localeCompare(b.purgedAt));
     return ok({ items, nextCursor: null });
   },
   "GET /api/v1/admin/users/:id/exports": ({ params }) => {
-    if (!state.users.has(params.id!)) return fail(404, "not_found", "User not found");
-    const entry = state.exports.get(params.id!) ?? { exports: [], extraAllowed: false };
+    if (!state.users.has(params.id!))
+      return fail(404, "not_found", "User not found");
+    const entry = state.exports.get(params.id!) ?? {
+      exports: [],
+      extraAllowed: false,
+    };
     const now = Date.now();
     const recent = entry.exports.find(
-      (e) => (e.status === "READY" || e.status === "EXPIRED" || e.status === "PENDING") && now - Date.parse(e.createdAt) < 86_400_000
+      (e) =>
+        (e.status === "READY" ||
+          e.status === "EXPIRED" ||
+          e.status === "PENDING") &&
+        now - Date.parse(e.createdAt) < 86_400_000
     );
     return ok({
       exports: entry.exports,
-      nextAllowedAt: recent ? new Date(Date.parse(recent.createdAt) + 86_400_000).toISOString() : null,
+      nextAllowedAt: recent
+        ? new Date(Date.parse(recent.createdAt) + 86_400_000).toISOString()
+        : null,
       extraAllowed: entry.extraAllowed,
     });
   },
@@ -1029,8 +1425,14 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
     for (const [userId, entry] of state.exports) {
       const found = entry.exports.find((e) => e.id === params.id);
       if (!found) continue;
-      if (state.users.get(userId)?.detail.state.deletedAt) return fail(409, "account_deleted", "The account is deleted");
-      if (found.status !== "FAILED") return fail(409, "export_not_failed", "Only a failed export can be run again");
+      if (state.users.get(userId)?.detail.state.deletedAt)
+        return fail(409, "account_deleted", "The account is deleted");
+      if (found.status !== "FAILED")
+        return fail(
+          409,
+          "export_not_failed",
+          "Only a failed export can be run again"
+        );
       return actOn(userId, claims, "ADMIN_RERUN_EXPORT", () => {
         const created: KlecxDataExport = {
           id: `exp_${randomUUID().slice(0, 12)}`,
@@ -1052,9 +1454,13 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
   "POST /api/v1/admin/users/:id/exports/allow-extra": ({ params, claims }) => {
     const u = state.users.get(params.id!);
     if (!u) return fail(404, "not_found", "User not found");
-    if (u.detail.state.deletedAt) return fail(409, "account_deleted", "The account is deleted");
+    if (u.detail.state.deletedAt)
+      return fail(409, "account_deleted", "The account is deleted");
     return actOn(params.id!, claims, "ADMIN_ALLOW_EXTRA_EXPORT", () => {
-      const entry = state.exports.get(params.id!) ?? { exports: [], extraAllowed: false };
+      const entry = state.exports.get(params.id!) ?? {
+        exports: [],
+        extraAllowed: false,
+      };
       entry.extraAllowed = true;
       state.exports.set(params.id!, entry);
       return { extraAllowed: true };
@@ -1069,13 +1475,28 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
     const parsed = recoveryEmailBody.safeParse(body);
     if (!parsed.success) return fail(422, "validation_error", "Invalid input");
     if (u.detail.state.deletedAt)
-      return fail(409, "account_deleted", "This account is deleted; restore it first");
+      return fail(
+        409,
+        "account_deleted",
+        "This account is deleted; restore it first"
+      );
     const newEmail = parsed.data.newEmail.trim().toLowerCase();
     if (newEmail === u.detail.profile.email.toLowerCase())
-      return fail(422, "same_email", "This is already the account's email address");
+      return fail(
+        422,
+        "same_email",
+        "This is already the account's email address"
+      );
     for (const [id, other] of state.users)
-      if (id !== params.id && other.detail.profile.email.toLowerCase() === newEmail)
-        return fail(409, "email_in_use", "Another account uses this email address");
+      if (
+        id !== params.id &&
+        other.detail.profile.email.toLowerCase() === newEmail
+      )
+        return fail(
+          409,
+          "email_in_use",
+          "Another account uses this email address"
+        );
     const revokedSessions = u.detail.account.activeSessions;
     u.detail = {
       ...u.detail,
@@ -1090,7 +1511,11 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
     const u = state.users.get(params.id!);
     if (!u) return fail(404, "not_found", "User not found");
     if (u.detail.state.deletedAt)
-      return fail(409, "account_deleted", "This account is deleted; restore it first");
+      return fail(
+        409,
+        "account_deleted",
+        "This account is deleted; restore it first"
+      );
     fakeAudit(u, "ADMIN_SEND_PASSWORD_LINK", claims);
     return ok({
       ok: true,
@@ -1099,13 +1524,21 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
     });
   },
 
-  "DELETE /api/v1/admin/users/:id/sign-in-methods/:provider": ({ params, body, claims }) => {
+  "DELETE /api/v1/admin/users/:id/sign-in-methods/:provider": ({
+    params,
+    body,
+    claims,
+  }) => {
     const u = state.users.get(params.id!);
     if (!u) return fail(404, "not_found", "User not found");
     const parsed = recoveryRemoveBody.safeParse(body);
     if (!parsed.success) return fail(422, "validation_error", "Invalid input");
     if (u.detail.state.deletedAt)
-      return fail(409, "account_deleted", "This account is deleted; restore it first");
+      return fail(
+        409,
+        "account_deleted",
+        "This account is deleted; restore it first"
+      );
     const methods = u.detail.signInMethods ?? [];
     if (!methods.includes(params.provider!))
       return fail(404, "not_found", "Sign-in method not found");
@@ -1139,16 +1572,25 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
     const topic = query.get("topic");
     const userId = query.get("userId");
     const newest = query.get("order") === "newest";
-    const limit = Math.min(Math.max(Number(query.get("limit") ?? 50) || 50, 1), 100);
+    const limit = Math.min(
+      Math.max(Number(query.get("limit") ?? 50) || 50, 1),
+      100
+    );
     const cursor = query.get("cursor");
     const scoped = [...state.tickets.values()].filter(
       (t) => (!topic || t.topic === topic) && (!userId || t.userId === userId)
     );
-    const counts = Object.fromEntries(TICKET_STATUSES.map((s) => [s, 0])) as Record<TicketStatus, number>;
+    const counts = Object.fromEntries(
+      TICKET_STATUSES.map((s) => [s, 0])
+    ) as Record<TicketStatus, number>;
     for (const t of scoped) counts[t.status] += 1;
     const sorted = scoped
       .filter((t) => !status || t.status === status)
-      .sort((a, b) => (a.createdAt === b.createdAt ? a.id.localeCompare(b.id) : a.createdAt.localeCompare(b.createdAt)));
+      .sort((a, b) =>
+        a.createdAt === b.createdAt
+          ? a.id.localeCompare(b.id)
+          : a.createdAt.localeCompare(b.createdAt)
+      );
     if (newest) sorted.reverse();
     let start = 0;
     if (cursor) {
@@ -1168,7 +1610,8 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
         emailMasked: !pii,
         screenshotCount: t.screenshots.length,
       })),
-      nextCursor: start + limit < sorted.length ? page[page.length - 1]!.id : null,
+      nextCursor:
+        start + limit < sorted.length ? page[page.length - 1]!.id : null,
       counts,
     });
   },
@@ -1191,8 +1634,12 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
       diagnostics: t.diagnostics,
       screenshots: t.screenshots,
       screenshotLinksExpireAt:
-        t.screenshots.length > 0 ? new Date(Date.now() + 600_000).toISOString() : null,
-      screenshotsDeleteAfter: new Date(new Date(t.createdAt).getTime() + 90 * 86_400_000).toISOString(),
+        t.screenshots.length > 0
+          ? new Date(Date.now() + 600_000).toISOString()
+          : null,
+      screenshotsDeleteAfter: new Date(
+        new Date(t.createdAt).getTime() + 90 * 86_400_000
+      ).toISOString(),
       person: d
         ? {
             id: d.id,
@@ -1216,7 +1663,10 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
   "PATCH /api/v1/admin/support-tickets/:id": ({ params, body, claims }) => {
     const t = state.tickets.get(params.id!);
     if (!t) return fail(404, "not_found", "Support ticket not found");
-    const parsed = z.object({ status: z.enum(TICKET_STATUSES) }).strict().safeParse(body);
+    const parsed = z
+      .object({ status: z.enum(TICKET_STATUSES) })
+      .strict()
+      .safeParse(body);
     if (!parsed.success) return fail(422, "validation_error", "Invalid status");
     const previousStatus = t.status;
     if (previousStatus === parsed.data.status)
@@ -1238,6 +1688,445 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
       });
     }
     return ok({ id: t.id, status: t.status, previousStatus, changed: true });
+  },
+
+  // Step 4.6 — collaborator-limit grace periods.
+  "GET /api/v1/admin/member-limit-graces": ({ query, claims }) => {
+    const pii = claims.perms.includes("users.pii");
+    const stateFilter = query.get("state");
+    const all = [...state.memberLimitGraces.values()];
+    const activeCount = all.filter((g) => g.enforcedAt === null).length;
+    const enforcedCount = all.filter((g) => g.enforcedAt !== null).length;
+    const filtered = all.filter((g) => {
+      if (stateFilter === "active") return g.enforcedAt === null;
+      if (stateFilter === "enforced") return g.enforcedAt !== null;
+      return true;
+    });
+    if (stateFilter === "enforced") {
+      filtered.sort((a, b) =>
+        (b.enforcedAt ?? "").localeCompare(a.enforcedAt ?? "")
+      );
+    } else {
+      filtered.sort((a, b) => a.graceEndsAt.localeCompare(b.graceEndsAt));
+    }
+    const items = filtered.map((g) => ({
+      id: g.id,
+      ownerId: g.ownerId,
+      ownerName: pii ? g.ownerName : null,
+      ownerEmail: pii ? g.ownerEmail : maskEmail(g.ownerEmail),
+      ownerEmailMasked: !pii,
+      plan: g.plan,
+      collaborators: g.collaborators,
+      limit: g.limit,
+      currentLimit: g.currentLimit,
+      suspendedMembersCount: g.suspendedMembersCount,
+      state: g.enforcedAt ? ("enforced" as const) : ("active" as const),
+      graceEndsAt: g.graceEndsAt,
+      enforcedAt: g.enforcedAt,
+      createdAt: g.createdAt,
+    }));
+    return ok({
+      items,
+      counts: { active: activeCount, enforced: enforcedCount },
+      nextCursor: null,
+      hasPii: pii,
+    });
+  },
+  "POST /api/v1/admin/users/:id/member-limit-grace/extend": ({
+    params,
+    body,
+    claims,
+  }) => {
+    const parsed = z
+      .object({
+        days: z.number().int().min(1).max(30),
+        reason: z.string().trim().min(3).max(500).optional(),
+      })
+      .strict()
+      .safeParse(body);
+    if (!parsed.success)
+      return fail(422, "validation_error", "Invalid extend payload");
+    const reason = (parsed.data.reason ?? claims.reason ?? "").trim();
+    if (reason.length < 3 || reason.length > 500) {
+      return fail(
+        422,
+        "validation_error",
+        "Reason must be between 3 and 500 characters"
+      );
+    }
+    const g = state.memberLimitGraces.get(params.id!);
+    if (!g)
+      return fail(
+        404,
+        "not_found",
+        "Collaborator-limit grace period not found"
+      );
+    if (g.enforcedAt !== null) {
+      return fail(
+        409,
+        "grace_already_enforced",
+        "This grace period has already been enforced; restore members instead"
+      );
+    }
+    const previousGraceEndsAt = g.graceEndsAt;
+    const now = Date.now();
+    const base = Math.max(Date.parse(g.graceEndsAt), now);
+    g.graceEndsAt = new Date(
+      base + parsed.data.days * 24 * 60 * 60 * 1000
+    ).toISOString();
+    const u = state.users.get(params.id!);
+    if (u) {
+      u.detail.collaboratorGrace = {
+        limit: g.limit,
+        graceEndsAt: g.graceEndsAt,
+        enforcedAt: null,
+        active: true,
+      };
+      u.audit.unshift({
+        id: `fake-audit-${randomUUID().slice(0, 12)}`,
+        createdAt: new Date().toISOString(),
+        action: "ADMIN_EXTEND_MEMBER_LIMIT_GRACE",
+        actorType: "ADMIN",
+        actorUserId: null,
+        adminId: claims.sub,
+        adminEmail: claims.email,
+        targetId: params.id!,
+        reason,
+        ids: {},
+      });
+    }
+    return ok({
+      ownerId: g.ownerId,
+      limit: g.limit,
+      previousGraceEndsAt,
+      graceEndsAt: g.graceEndsAt,
+      daysAdded: parsed.data.days,
+    });
+  },
+  "POST /api/v1/admin/users/:id/member-limit-grace/restore": ({
+    params,
+    body,
+    claims,
+  }) => {
+    const parsed = z
+      .object({ reason: z.string().trim().min(3).max(500).optional() })
+      .strict()
+      .safeParse(body ?? {});
+    if (!parsed.success)
+      return fail(422, "validation_error", "Invalid restore payload");
+    const reason = (parsed.data.reason ?? claims.reason ?? "").trim();
+    if (reason.length < 3 || reason.length > 500) {
+      return fail(
+        422,
+        "validation_error",
+        "Reason must be between 3 and 500 characters"
+      );
+    }
+    const g = state.memberLimitGraces.get(params.id!);
+    if (!g)
+      return fail(
+        404,
+        "not_found",
+        "Collaborator-limit grace period not found"
+      );
+    // Like Klecx: restoring deletes the grace, so it's refused while the
+    // grace runs and the owner is still over their current limit.
+    if (g.enforcedAt === null && g.collaborators > g.currentLimit) {
+      return fail(
+        409,
+        "grace_active",
+        "The grace period is still running and the owner is still over their limit; extend it instead"
+      );
+    }
+    const room = Math.max(0, g.currentLimit - g.collaborators);
+    const restoredCount = Math.min(g.suspendedMembersCount, room);
+    state.memberLimitGraces.delete(params.id!);
+    const u = state.users.get(params.id!);
+    if (u) {
+      u.detail.collaboratorGrace = null;
+      u.audit.unshift({
+        id: `fake-audit-${randomUUID().slice(0, 12)}`,
+        createdAt: new Date().toISOString(),
+        action: "ADMIN_RESTORE_MEMBER_LIMIT",
+        actorType: "ADMIN",
+        actorUserId: null,
+        adminId: claims.sub,
+        adminEmail: claims.email,
+        targetId: params.id!,
+        reason,
+        ids: {},
+      });
+    }
+    return ok({ ownerId: g.ownerId, restoredCount });
+  },
+  // ── Step 5.1: subscriptions ─────────────────────────────────────────────
+  "GET /api/v1/admin/users/:id/subscription": ({ params }) => {
+    const u = state.users.get(params.id!);
+    if (!u) return fail(404, "not_found", "User not found");
+    const x = [...state.subscriptions.values()].find(
+      (s) => s.userId === params.id
+    );
+    return ok({
+      userId: params.id,
+      effectivePlan: x ? fakeEffectivePlan(x) : "FREE",
+      generationBlocked: x?.status === "DISPUTED",
+      subscription: x ? fakeSubscriptionView(x) : null,
+      credits: u.detail.credits
+        ? {
+            planBalance: u.detail.credits.planBalance,
+            topupBalance: u.detail.credits.topupBalance,
+            allowancePlan: u.detail.credits.allowancePlan,
+            frozen: u.detail.state.creditsFrozenAt !== null,
+          }
+        : null,
+      refund: x ? x.refund : null,
+      refundPolicy: {
+        firstPurchaseDays: 14,
+        firstPurchaseMaxUsedPct: 20,
+        renewalDays: 7,
+      },
+      refundApprovals: x ? x.refundApprovals : [],
+      plans: FAKE_PLANS,
+    });
+  },
+
+  "GET /api/v1/admin/subscriptions": ({ query }) => {
+    const status = query.get("status");
+    const limit = Math.min(
+      Math.max(Number(query.get("limit") ?? 50) || 50, 1),
+      100
+    );
+    const cursor = query.get("cursor");
+    const all = [...state.subscriptions.values()]
+      .filter((x) => !status || x.status === status)
+      .sort((a, b) =>
+        a.updatedAt === b.updatedAt
+          ? b.id.localeCompare(a.id)
+          : b.updatedAt.localeCompare(a.updatedAt)
+      );
+    let start = 0;
+    if (cursor) {
+      const i = all.findIndex((x) => x.id === cursor);
+      if (i < 0) return fail(400, "invalid_cursor", "Unknown cursor");
+      start = i + 1;
+    }
+    const page = all.slice(start, start + limit);
+    return ok({
+      items: page.map((x) => ({
+        ...fakeSubscriptionView(x),
+        effectivePlan: fakeEffectivePlan(x),
+        disputedAt: x.disputedAt,
+      })),
+      nextCursor: start + limit < all.length ? page[page.length - 1]!.id : null,
+      total: all.length,
+    });
+  },
+
+  "POST /api/v1/admin/subscriptions/:id/cancel": ({ params, body, claims }) => {
+    const x = state.subscriptions.get(params.id!);
+    if (!x) return fail(404, "not_found", "Subscription not found");
+    const parsed = z
+      .object({ when: z.enum(["period_end", "now"]) })
+      .strict()
+      .safeParse(body);
+    if (!parsed.success) return fail(422, "validation_error", "Invalid body");
+    if (!claims.reason)
+      return fail(400, "reason_required", "A reason is required");
+    const planBefore = fakeEffectivePlan(x);
+    let changed = true;
+    if (parsed.data.when === "period_end") {
+      if (!x.providerSubscriptionId || !FAKE_CANCELLABLE.includes(x.status))
+        return fail(
+          409,
+          "not_cancellable",
+          "This subscription can't be cancelled at the period end"
+        );
+      changed = !x.cancelAtPeriodEnd;
+      x.cancelAtPeriodEnd = true;
+    } else {
+      if (!x.providerSubscriptionId)
+        return fail(404, "not_found", "Subscription not found");
+      if (![...FAKE_CANCELLABLE, "DISPUTED"].includes(x.status))
+        return fail(
+          409,
+          "subscription_ended",
+          "This subscription has already ended"
+        );
+      x.cancelAtPeriodEnd = false;
+      if (x.status !== "DISPUTED") x.status = "CANCELED";
+    }
+    x.updatedAt = new Date().toISOString();
+    syncSubscriptionToUser(x);
+    const u = state.users.get(x.userId);
+    if (u) fakeAudit(u, "ADMIN_CANCEL_SUBSCRIPTION", claims);
+    return ok({
+      subscription: fakeSubscriptionView(x),
+      changed,
+      planBefore,
+      planAfter: fakeEffectivePlan(x),
+    });
+  },
+
+  "POST /api/v1/admin/subscriptions/:id/change-plan": ({
+    params,
+    body,
+    claims,
+  }) => {
+    const x = state.subscriptions.get(params.id!);
+    if (!x) return fail(404, "not_found", "Subscription not found");
+    const parsed = z
+      .object({
+        plan: z.enum(["LITE", "STANDARD", "PRO"]),
+        interval: z.enum(["month", "year"]),
+        proration: z.enum([
+          "charge_immediately",
+          "charge_next_invoice",
+          "none",
+        ]),
+        creditsAction: z.union([
+          z.literal("none"),
+          z.literal("set_to_plan"),
+          z.object({ adjust: z.number().int().min(-5000).max(5000) }).strict(),
+        ]),
+      })
+      .strict()
+      .safeParse(body);
+    if (!parsed.success) return fail(422, "validation_error", "Invalid body");
+    if (!claims.reason)
+      return fail(400, "reason_required", "A reason is required");
+    const planBefore = fakeEffectivePlan(x);
+    if (
+      !x.providerSubscriptionId ||
+      !["ACTIVE", "TRIALING"].includes(x.status) ||
+      planBefore === "FREE"
+    )
+      return fail(
+        409,
+        "subscription_not_active",
+        "Only an active subscription can change plan"
+      );
+    if (x.cancelAtPeriodEnd)
+      return fail(
+        409,
+        "cancel_scheduled",
+        "A cancellation is scheduled; it must be undone first"
+      );
+    const { plan, interval, creditsAction } = parsed.data;
+    if (x.plan === plan && x.interval === interval)
+      return fail(409, "same_plan", "This is already the plan");
+    const order = ["FREE", "LITE", "STANDARD", "PRO"];
+    const upgrade =
+      !(x.interval === "year" && interval === "month") &&
+      (order.indexOf(plan) > order.indexOf(x.plan) ||
+        (plan === x.plan && x.interval === "month" && interval === "year"));
+    x.plan = plan;
+    x.interval = interval;
+    x.updatedAt = new Date().toISOString();
+    const u = state.users.get(x.userId);
+    let creditsDelta: number | null = 0;
+    let creditsError: string | null = null;
+    let balance: { planBalance: number; topupBalance: number } | null = null;
+    if (u?.detail.credits) {
+      const c = u.detail.credits;
+      const allowance = FAKE_PLANS.find((p) => p.key === plan)!.credits;
+      if (creditsAction === "set_to_plan") {
+        creditsDelta = allowance - c.planBalance;
+        c.planBalance = allowance;
+      } else if (typeof creditsAction === "object") {
+        const n = creditsAction.adjust;
+        if (n > 0) {
+          c.planBalance += n;
+          creditsDelta = n;
+        } else if (c.planBalance + c.topupBalance < -n) {
+          creditsDelta = null;
+          creditsError = "bad_request";
+        } else {
+          const fromPlan = Math.min(c.planBalance, -n);
+          c.planBalance -= fromPlan;
+          c.topupBalance -= -n - fromPlan;
+          creditsDelta = n;
+        }
+      }
+      c.total = c.planBalance + c.topupBalance;
+      c.allowancePlan = plan;
+      balance = { planBalance: c.planBalance, topupBalance: c.topupBalance };
+    }
+    syncSubscriptionToUser(x);
+    if (u) fakeAudit(u, "ADMIN_CHANGE_PLAN", claims);
+    return ok({
+      subscription: fakeSubscriptionView(x),
+      kind: upgrade ? "upgrade" : "downgrade",
+      planBefore,
+      planAfter: fakeEffectivePlan(x),
+      creditsDelta,
+      creditsError,
+      balance,
+    });
+  },
+
+  "POST /api/v1/admin/subscriptions/:id/clear-dispute": ({
+    params,
+    body,
+    claims,
+  }) => {
+    const x = state.subscriptions.get(params.id!);
+    if (!x) return fail(404, "not_found", "Subscription not found");
+    const parsed = z
+      .object({ status: z.enum(["ACTIVE", "CANCELED", "EXPIRED"]) })
+      .strict()
+      .safeParse(body);
+    if (!parsed.success) return fail(422, "validation_error", "Invalid body");
+    if (!claims.reason)
+      return fail(400, "reason_required", "A reason is required");
+    if (x.status !== "DISPUTED")
+      return fail(409, "not_disputed", "This subscription is not disputed");
+    const planBefore = fakeEffectivePlan(x);
+    x.status = parsed.data.status;
+    if (x.status !== "ACTIVE") x.cancelAtPeriodEnd = false;
+    x.updatedAt = new Date().toISOString();
+    syncSubscriptionToUser(x);
+    const u = state.users.get(x.userId);
+    if (u) fakeAudit(u, "ADMIN_CLEAR_DISPUTE", claims);
+    return ok({
+      subscription: fakeSubscriptionView(x),
+      planBefore,
+      planAfter: fakeEffectivePlan(x),
+    });
+  },
+
+  "POST /api/v1/admin/refund-approvals": ({ body, claims }) => {
+    const parsed = z
+      .object({
+        subscriptionId: z.string().min(1).max(64),
+        amountCents: z.number().int().min(1).max(1_000_000),
+        note: z.string().trim().min(3).max(1000),
+      })
+      .strict()
+      .safeParse(body);
+    if (!parsed.success) return fail(422, "validation_error", "Invalid body");
+    if (!claims.reason)
+      return fail(400, "reason_required", "A reason is required");
+    const x = state.subscriptions.get(parsed.data.subscriptionId);
+    if (!x) return fail(404, "not_found", "Subscription not found");
+    const approval: KlecxRefundApproval = {
+      id: `fake-audit-${randomUUID().slice(0, 12)}`,
+      subscriptionId: x.id,
+      amountCents: parsed.data.amountCents,
+      note: parsed.data.note,
+      eligibleAtApproval: x.refund.eligible,
+      ruleAtApproval: x.refund.rule,
+      adminId: claims.sub,
+      adminEmail: claims.email,
+      createdAt: new Date().toISOString(),
+    };
+    x.refundApprovals.unshift(approval);
+    const u = state.users.get(x.userId);
+    if (u) fakeAudit(u, "ADMIN_REFUND_APPROVED", claims);
+    return ok({
+      id: approval.id,
+      createdAt: approval.createdAt,
+      refund: x.refund,
+    });
   },
 
   "GET /api/v1/admin/users/:id/costs": ({ params, query }) => {
@@ -1277,14 +2166,25 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
         "Enter a valid domain name (for example example.com)"
       );
     }
-    if ((FAKE_BUILT_IN_BLOCKED_DOMAINS as readonly string[]).includes(domain)) {
+    // Like Klecx: the domain or one of its parents (review fix, 2026-12-17).
+    const parents = domain
+      .split(".")
+      .slice(0, -1)
+      .map((_, i, parts) =>
+        [...parts.slice(i), domain.split(".").at(-1)].join(".")
+      );
+    if (
+      parents.some((d) =>
+        (FAKE_BUILT_IN_BLOCKED_DOMAINS as readonly string[]).includes(d)
+      )
+    ) {
       return fail(
         409,
         "domain_already_built_in",
         "This domain is already on the built-in blocked list"
       );
     }
-    if (state.blockedDomains.has(domain)) {
+    if (parents.some((d) => state.blockedDomains.has(d))) {
       return fail(
         409,
         "domain_already_blocked",
@@ -1310,7 +2210,8 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
       return fail(400, "validation_error", "Invalid domain");
     }
     const domain = normalizeBlockedDomain(parsed.data.domain);
-    if (!domain) return fail(400, "invalid_domain", "Enter a valid domain name");
+    if (!domain)
+      return fail(400, "invalid_domain", "Enter a valid domain name");
     if (!state.blockedDomains.has(domain)) {
       if (
         (FAKE_BUILT_IN_BLOCKED_DOMAINS as readonly string[]).includes(domain)
@@ -1334,9 +2235,27 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
 
 /** Klecx's `RESERVED_FOR_GROUP_MENTIONS` (lib/username.ts there), for the fake only. */
 const RESERVED_GROUP_NAMES = [
-  "all", "everyone", "here", "owner", "owners", "admins", "editor", "editors",
-  "commenter", "commenters", "viewer", "viewers", "member", "members", "team",
-  "group", "guest", "guests", "ai", "assistant", "moderator",
+  "all",
+  "everyone",
+  "here",
+  "owner",
+  "owners",
+  "admins",
+  "editor",
+  "editors",
+  "commenter",
+  "commenters",
+  "viewer",
+  "viewers",
+  "member",
+  "members",
+  "team",
+  "group",
+  "guest",
+  "guests",
+  "ai",
+  "assistant",
+  "moderator",
 ];
 
 /** Step 4.2: apply an admin action to a fake person and record it like Klecx's `audit_logs`. */
@@ -1368,6 +2287,15 @@ export const fakeKlecx = {
   /** Back to the initial state (every feature on, no queued failures). */
   reset() {
     state = freshState();
+    resetFakeCredits(DEMO_USER_ID);
+  },
+  /** Step 5.2: a person's credit balance in the fake (creates their credit account). */
+  setCredits(userId: string, plan: number, topup = 0) {
+    setFakeCredits(userId, plan, topup);
+  },
+  /** Step 5.2: a person's credit balance in the fake (null = no credit account). */
+  credits(userId: string) {
+    return fakeCreditsOf(userId);
   },
   /** The next answer is this error (after the token checks pass). */
   failNext(
@@ -1450,9 +2378,77 @@ export const fakeKlecx = {
     });
     return id;
   },
+  /** Step 5.1: adds a subscription (missing fields get defaults: ACTIVE Standard monthly). Returns its id. */
+  addSubscription(
+    input: Partial<FakeSubscription> & { userId: string }
+  ): string {
+    const id = input.id ?? `subr_${randomUUID().slice(0, 12)}`;
+    const now = Date.now();
+    const x: FakeSubscription = {
+      id,
+      plan: "STANDARD",
+      interval: "month",
+      status: "ACTIVE",
+      currentPeriodStart: new Date(now - 5 * 86_400_000).toISOString(),
+      currentPeriodEnd: new Date(now + 25 * 86_400_000).toISOString(),
+      cancelAtPeriodEnd: false,
+      providerCustomerId: `cust_${id}`,
+      providerSubscriptionId: `sub_${id}`,
+      lastEventAt: new Date(now - 5 * 86_400_000).toISOString(),
+      createdAt: new Date(now - 35 * 86_400_000).toISOString(),
+      updatedAt: new Date(now - 5 * 86_400_000).toISOString(),
+      disputedAt: null,
+      refund: {
+        eligible: false,
+        rule: null,
+        creditsUsedPct: null,
+        daysSincePayment: null,
+        paymentNumber: 0,
+        previousRefunds: 0,
+        paidAt: null,
+      },
+      refundApprovals: [],
+      ...input,
+    };
+    state.subscriptions.set(id, x);
+    syncSubscriptionToUser(x);
+    return id;
+  },
+  /** Step 5.1: a subscription as the fake holds it (tests). */
+  subscription(id: string): FakeSubscription | undefined {
+    return state.subscriptions.get(id);
+  },
   /** Step 4.5: a ticket as the fake holds it (tests). */
   ticket(id: string): FakeTicket | undefined {
     return state.tickets.get(id);
+  },
+  /** Step 4.6: seed or replace a collaborator-limit grace period (tests). */
+  setMemberLimitGrace(
+    input: Partial<FakeMemberLimitGrace> & { ownerId: string }
+  ): FakeMemberLimitGrace {
+    const entry: FakeMemberLimitGrace = {
+      id: input.id ?? `mlg_${randomUUID().slice(0, 12)}`,
+      ownerId: input.ownerId,
+      ownerName:
+        input.ownerName !== undefined ? input.ownerName : "Over-limit Owner",
+      ownerEmail: input.ownerEmail ?? `${input.ownerId}@example.com`,
+      plan: input.plan ?? "FREE",
+      collaborators: input.collaborators ?? 3,
+      limit: input.limit ?? 1,
+      currentLimit: input.currentLimit ?? input.limit ?? 1,
+      suspendedMembersCount: input.suspendedMembersCount ?? 0,
+      graceEndsAt:
+        input.graceEndsAt ??
+        new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      enforcedAt: input.enforcedAt ?? null,
+      createdAt: input.createdAt ?? new Date().toISOString(),
+    };
+    state.memberLimitGraces.set(entry.ownerId, entry);
+    return entry;
+  },
+  /** Step 4.6: remove all collaborator-limit grace periods in the fake (tests). */
+  clearMemberLimitGraces() {
+    state.memberLimitGraces.clear();
   },
   get requests(): readonly RecordedRequest[] {
     return state.requests;
@@ -1542,6 +2538,13 @@ const claimsSchema = z.object({
   reason: z.string().max(500).optional(),
   ipSubject: z.string().max(128).optional(),
   approvalId: z.string().max(128).optional(),
+  credits: z
+    .object({
+      limit: z.number().int().nullable(),
+      dailyLimit: z.number().int().nullable(),
+      approvedDelta: z.number().int().optional(),
+    })
+    .optional(),
 });
 
 function json(status: number, payload: unknown, requestId: string): Response {
@@ -1709,6 +2712,7 @@ export async function fakeKlecxFetch(
     claims,
     meta,
     audience: config.audience,
+    idempotencyKey: headers.get("idempotency-key"),
   });
   return answer(
     "error" in result

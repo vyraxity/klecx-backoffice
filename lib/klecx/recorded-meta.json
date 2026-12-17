@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "vyraxity/klecx step/bo-4-7-blocked-domains merged with dev (ADMIN_ROUTES, 2026-12-17; includes Steps 3.2, 4.1, 4.2, 4.3, 4.4, 4.5, 4.7 and 6.1)",
+  "recordedFrom": "vyraxity/klecx dev with step/bo-4-7-blocked-domains (ADMIN_ROUTES, 2026-12-17; includes Steps 3.2, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 5.1, 5.2 and 6.1)",
   "meta": {
     "environment": "klecx-local",
     "version": null,
@@ -191,6 +191,51 @@
       },
       {
         "method": "GET",
+        "path": "/api/v1/admin/member-limit-graces",
+        "permission": "users.read"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/users/:id/member-limit-grace/extend",
+        "permission": "collaborators.manage"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/users/:id/member-limit-grace/restore",
+        "permission": "collaborators.manage"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/users/:id/subscription",
+        "permission": "billing.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/subscriptions",
+        "permission": "billing.read"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/subscriptions/:id/cancel",
+        "permission": "billing.manage"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/subscriptions/:id/change-plan",
+        "permission": "billing.manage"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/subscriptions/:id/clear-dispute",
+        "permission": "billing.manage"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/refund-approvals",
+        "permission": "billing.manage"
+      },
+      {
+        "method": "GET",
         "path": "/api/v1/admin/features",
         "permission": "features.read"
       },
@@ -253,6 +298,36 @@
         "method": "GET",
         "path": "/api/v1/admin/users/:id/costs",
         "permission": "costs.accounts"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/users/:id/credits",
+        "permission": "credits.read"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/users/:id/credits/adjust",
+        "permission": "credits.adjust"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/users/:id/credit-history",
+        "permission": "credits.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/users/:id/usage/summary",
+        "permission": "credits.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/users/:id/usage/timeseries",
+        "permission": "credits.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/users/:id/usage/by-member",
+        "permission": "credits.read"
       },
       {
         "method": "GET",

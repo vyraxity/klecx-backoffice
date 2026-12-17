@@ -9,6 +9,8 @@ import {
   UserX,
   BarChart3,
   CheckCircle2,
+  Clock,
+  Coins,
   CreditCard,
   DollarSign,
   KeyRound,
@@ -33,6 +35,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   users: Users,
   "life-buoy": LifeBuoy,
   "credit-card": CreditCard,
+  coins: Coins,
   "dollar-sign": DollarSign,
   "bar-chart-3": BarChart3,
   layers: Layers,
@@ -48,6 +51,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   "toggle-left": ToggleLeft,
   "at-sign": AtSign,
   "user-x": UserX,
+  clock: Clock,
   ban: Ban,
 };
 

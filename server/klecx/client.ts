@@ -114,7 +114,13 @@ export type WriteOptions = {
   /** The admin's reason; signed into the token and kept in both audit logs. */
   reason?: string;
   /** The backoffice audit row written with the result. */
-  audit: { action: string; targetType?: string; targetId?: string | null };
+  audit: {
+    action: string;
+    targetType?: string;
+    targetId?: string | null;
+    /** Step 5.2: extra ids and numbers kept on the row (e.g. a credit delta). */
+    metadata?: Record<string, string | number | boolean | null>;
+  };
 };
 
 export type KlecxResult<T> = {
@@ -136,9 +142,16 @@ type RequestOptions = {
    * by this admin) before it signs `ipSubject` + `approvalId` into the token.
    */
   ipReveal?: { subject: string; approvalId: string };
+  /**
+   * Step 5.2: sign the admin's credit-adjustment limits (from their roles)
+   * and, for an approved adjustment the caller has just consumed, its id and
+   * exact delta. Only for `POST /api/v1/admin/users/:id/credits/adjust`.
+   */
+  creditAdjust?: { approval?: { id: string; delta: number } };
 };
 
 export const SIGN_IN_IPS_ROUTE = "/api/v1/admin/users/:id/sign-in-ips";
+export const CREDIT_ADJUST_ROUTE = "/api/v1/admin/users/:id/credits/adjust";
 
 export type KlecxClient = {
   readonly config: KlecxConfig | null;
@@ -261,6 +274,8 @@ export function createKlecxClient(
     }
     if (opts.ipReveal)
       await checkIpReveal(actor, method, route, url, opts.ipReveal);
+    if (opts.creditAdjust && (method !== "POST" || route.path !== CREDIT_ADJUST_ROUTE))
+      throw new Error(`Klecx client: credit limits are only signed for ${CREDIT_ADJUST_ROUTE}`);
 
     try {
       if (!config) {
@@ -278,7 +293,8 @@ export function createKlecxClient(
         url!,
         route,
         schema,
-        opts
+        opts,
+        actor
       );
       if (opts.write)
         await auditWrite(actor, route, opts.write, {
@@ -399,7 +415,8 @@ async function send<S extends z.ZodType>(
   url: URL,
   route: KlecxRoute,
   schema: S,
-  opts: RequestOptions
+  opts: RequestOptions,
+  actor: Actor
 ): Promise<KlecxResult<z.infer<S>>> {
   const transport: Transport =
     transportOverride ??
@@ -420,6 +437,15 @@ async function send<S extends z.ZodType>(
       body,
       reason: opts.write?.reason,
       ipReveal: opts.ipReveal,
+      ...(opts.creditAdjust
+        ? {
+            credits: {
+              limit: actor.access.creditAdjustLimit,
+              dailyLimit: actor.access.creditAdjustDailyLimit,
+              ...(opts.creditAdjust.approval ? { approval: opts.creditAdjust.approval } : {}),
+            },
+          }
+        : {}),
     });
     const headers: Record<string, string> = {
       authorization: `${TOKEN_SCHEME} ${token}`,
@@ -561,6 +587,7 @@ async function auditWrite(
     targetId: write.audit.targetId ?? null,
     reason: write.reason ?? null,
     metadata: {
+      ...(write.audit.metadata ?? {}),
       klecxStatus: outcome.status,
       ...(outcome.code ? { klecxCode: outcome.code } : {}),
       ...(outcome.klecxRequestId

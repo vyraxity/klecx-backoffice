@@ -106,8 +106,14 @@ describe("permission-filtered navigation", () => {
       const people = role.permissions.includes("users.read");
       expect(groups.includes("People")).toBe(people);
       // Support → Inbox (Step 4.5) needs support.read.
-      expect(groups.includes("Support")).toBe(role.permissions.includes("support.read"));
-      expect(groups).not.toContain("Billing");
+      expect(groups.includes("Support")).toBe(
+        role.permissions.includes("support.read")
+      );
+      // Billing → Disputes (Step 5.1) needs billing.read, Adjustments (Step 5.2) credits.read.
+      expect(groups.includes("Billing")).toBe(
+        role.permissions.includes("billing.read") ||
+          role.permissions.includes("credits.read")
+      );
       // Operations → Feature switches (Step 6.1) needs features.read.
       const features = role.permissions.includes("features.read");
       expect(groups.includes("Operations")).toBe(features);
@@ -132,8 +138,11 @@ describe("permission-filtered navigation", () => {
           "/people",
           "/people/reserved-usernames",
           "/people/deletions",
+          "/people/member-limit-graces",
           "/people/blocked-domains",
           "/support",
+          "/billing/disputes",
+          "/billing/adjustments",
           "/operations/features",
           "/approvals",
           "/admins",
@@ -147,11 +156,15 @@ describe("permission-filtered navigation", () => {
           ...(people ? ["/people", "/people/reserved-usernames"] : []),
           // Step 4.4: People → Deletions needs users.deletion.
           ...(perms.includes("users.deletion") ? ["/people/deletions"] : []),
+          // Step 4.6: People → Over collaborator limit needs users.read.
+          ...(people ? ["/people/member-limit-graces"] : []),
           // Step 4.7: People → Blocked domains needs signups.manage.
           ...(perms.includes("signups.manage")
             ? ["/people/blocked-domains"]
             : []),
           ...(role.permissions.includes("support.read") ? ["/support"] : []),
+          ...(perms.includes("billing.read") ? ["/billing/disputes"] : []),
+          ...(perms.includes("credits.read") ? ["/billing/adjustments"] : []),
           ...(features ? ["/operations/features"] : []),
           "/approvals",
         ]);

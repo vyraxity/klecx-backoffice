@@ -38,6 +38,8 @@ export type NavIconName =
   | "sliders"
   | "at-sign"
   | "user-x"
+  | "clock"
+  | "coins"
   | "ban";
 
 export type NavItem = {
@@ -88,6 +90,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     exclude: [
       "/people/reserved-usernames",
       "/people/deletions",
+      "/people/member-limit-graces",
       "/people/blocked-domains",
     ],
   },
@@ -107,6 +110,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     anyOf: ["users.deletion"],
     icon: "user-x",
   },
+  // Step 4.6.
+  {
+    href: "/people/member-limit-graces",
+    label: "Over collaborator limit",
+    group: "People",
+    anyOf: ["users.read"],
+    icon: "clock",
+  },
   // Step 4.7.
   {
     href: "/people/blocked-domains",
@@ -122,6 +133,22 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "Support",
     anyOf: ["support.read"],
     icon: "life-buoy",
+  },
+  // Step 5.1.
+  {
+    href: "/billing/disputes",
+    label: "Disputes",
+    group: "Billing",
+    anyOf: ["billing.read"],
+    icon: "credit-card",
+  },
+  // Step 5.2.
+  {
+    href: "/billing/adjustments",
+    label: "Adjustments",
+    group: "Billing",
+    anyOf: ["credits.read"],
+    icon: "coins",
   },
   // Costs: Steps 3.3 (Summary, Explorer, Plans, Top accounts) and 3.4.
   {
