@@ -37,7 +37,8 @@ export type NavIconName =
   | "receipt"
   | "sliders"
   | "at-sign"
-  | "user-x";
+  | "user-x"
+  | "clock";
 
 export type NavItem = {
   href: string;
@@ -84,7 +85,11 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "People",
     anyOf: ["users.read"],
     icon: "users",
-    exclude: ["/people/reserved-usernames", "/people/deletions"],
+    exclude: [
+      "/people/reserved-usernames",
+      "/people/deletions",
+      "/people/member-limit-graces",
+    ],
   },
   // Step 4.2.
   {
@@ -101,6 +106,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "People",
     anyOf: ["users.deletion"],
     icon: "user-x",
+  },
+  // Step 4.6.
+  {
+    href: "/people/member-limit-graces",
+    label: "Over collaborator limit",
+    group: "People",
+    anyOf: ["users.read"],
+    icon: "clock",
   },
   // Step 4.5.
   {
