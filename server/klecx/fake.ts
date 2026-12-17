@@ -49,6 +49,7 @@ import {
   type TicketStatus,
 } from "@/lib/schemas/klecx/support";
 import type { KlecxDataExport } from "@/lib/schemas/klecx/deletions";
+import type { KlecxRefundApproval } from "@/lib/schemas/klecx/subscriptions";
 
 /**
  * An in-process fake of Klecx's admin API (Step 2.2), for tests and local
@@ -140,6 +141,36 @@ type FakeState = {
   deletionErrors: Map<string, { code: string; at: string }>;
   /** Step 4.5: support tickets, by id. */
   tickets: Map<string, FakeTicket>;
+  /** Step 5.1: subscriptions, by our subscription id. */
+  subscriptions: Map<string, FakeSubscription>;
+};
+
+/** Step 5.1: a subscription as Klecx stores it, plus what the fake needs for its answers. */
+export type FakeSubscription = {
+  id: string;
+  userId: string;
+  plan: string;
+  interval: "month" | "year";
+  status: string;
+  currentPeriodStart: string | null;
+  currentPeriodEnd: string | null;
+  cancelAtPeriodEnd: boolean;
+  providerCustomerId: string | null;
+  providerSubscriptionId: string | null;
+  lastEventAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  disputedAt: string | null;
+  refund: {
+    eligible: boolean;
+    rule: "first_purchase_14d" | "renewal_7d" | "error" | null;
+    creditsUsedPct: number | null;
+    daysSincePayment: number | null;
+    paymentNumber: number;
+    previousRefunds: number;
+    paidAt: string | null;
+  };
+  refundApprovals: KlecxRefundApproval[];
 };
 
 /** Step 4.5: a support ticket as Klecx stores it (the detail's own fields). */
@@ -184,6 +215,7 @@ function freshState(): FakeState {
     users: new Map([
       [DEMO_USER_ID, demoUser()],
       [DEMO_DELETED_USER_ID, demoDeletedUser()],
+      [DEMO_DISPUTED_USER_ID, demoDisputedUser()],
     ]),
     featureHistory: [],
     jtis: new Map(),
@@ -195,6 +227,7 @@ function freshState(): FakeState {
     costMonths: new Map(),
     storedBytes: new Map(),
     tickets: new Map(demoTickets().map((t) => [t.id, t])),
+    subscriptions: new Map(demoSubscriptions().map((x) => [x.id, x])),
     exports: new Map([[DEMO_USER_ID, demoExports()]]),
     deletionErrors: new Map(),
   };
@@ -371,6 +404,142 @@ function demoExports(): { exports: KlecxDataExport[]; extraAllowed: boolean } {
       { id: "exp_demo_ready", status: "READY", bytes: 4_812_334, filesIncluded: 12, filesSkipped: 1, errorCode: null, createdAt: at(5), finishedAt: at(4.9), expiresAt: at(-19) },
       { id: "exp_demo_failed", status: "FAILED", bytes: null, filesIncluded: 0, filesSkipped: 0, errorCode: "build_failed", createdAt: at(30), finishedAt: at(29.9), expiresAt: null },
     ],
+  };
+}
+
+/** Step 5.1: a person whose subscription is disputed (Billing → Disputes, local walkthroughs). */
+export const DEMO_DISPUTED_USER_ID = "usr_demo_disputed";
+
+/** Step 5.1: Klecx's `PLANS` allowances and collaborator limits, for the fake's answers. */
+const FAKE_PLANS = [
+  { key: "FREE", credits: 100, members: 0 },
+  { key: "LITE", credits: 800, members: 0 },
+  { key: "STANDARD", credits: 1800, members: 1 },
+  { key: "PRO", credits: 3500, members: 3 },
+];
+
+function demoDisputedUser(): FakeUser {
+  const detail = defaultUserDetail(DEMO_DISPUTED_USER_ID);
+  return {
+    detail: {
+      ...detail,
+      profile: { name: "Disputed Demo", email: "disputed.demo@example.com", emailMasked: false, username: "disputeddemo" },
+      effectivePlan: "FREE",
+      generationBlocked: true,
+      credits: { planBalance: 0, topupBalance: 0, total: 0, allowancePlan: "FREE", allowanceKey: null },
+    },
+    audit: [],
+    sessions: [],
+  };
+}
+
+function demoSubscriptions(): FakeSubscription[] {
+  const at = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const refund = { eligible: false, rule: null, creditsUsedPct: null, daysSincePayment: null, paymentNumber: 0, previousRefunds: 0, paidAt: null };
+  return [
+    {
+      id: "subr_demo",
+      userId: DEMO_USER_ID,
+      plan: "STANDARD",
+      interval: "month",
+      status: "ACTIVE",
+      currentPeriodStart: at(10),
+      currentPeriodEnd: at(-20),
+      cancelAtPeriodEnd: false,
+      providerCustomerId: "cust_demo_123",
+      providerSubscriptionId: "sub_demo_123",
+      lastEventAt: at(10),
+      createdAt: at(70),
+      updatedAt: at(10),
+      disputedAt: null,
+      refund: { eligible: true, rule: "renewal_7d", creditsUsedPct: 0, daysSincePayment: 2, paymentNumber: 3, previousRefunds: 0, paidAt: at(2) },
+      refundApprovals: [],
+    },
+    {
+      id: "subr_demo_disputed",
+      userId: DEMO_DISPUTED_USER_ID,
+      plan: "PRO",
+      interval: "month",
+      status: "DISPUTED",
+      currentPeriodStart: at(12),
+      currentPeriodEnd: at(-18),
+      cancelAtPeriodEnd: false,
+      providerCustomerId: "cust_demo_disp",
+      providerSubscriptionId: "sub_demo_disp",
+      lastEventAt: at(3),
+      createdAt: at(40),
+      updatedAt: at(3),
+      disputedAt: at(3),
+      refund: { ...refund, paymentNumber: 2, rule: "renewal_7d", daysSincePayment: 12, creditsUsedPct: 35, paidAt: at(12) },
+      refundApprovals: [],
+    },
+  ];
+}
+
+/** Like Klecx's `resolveSubscriptionPlan()` (no past-due grace end: enough for the fake). */
+function fakeEffectivePlan(x: FakeSubscription, now = Date.now()): string {
+  const periodOver = x.currentPeriodEnd !== null && now >= Date.parse(x.currentPeriodEnd);
+  switch (x.status) {
+    case "ACTIVE":
+    case "TRIALING":
+      return x.cancelAtPeriodEnd && periodOver ? "FREE" : x.plan;
+    case "PAST_DUE":
+      return x.plan;
+    case "CANCELED":
+      return x.cancelAtPeriodEnd && x.currentPeriodEnd !== null && !periodOver ? x.plan : "FREE";
+    default:
+      return "FREE";
+  }
+}
+
+const FAKE_CANCELLABLE = ["ACTIVE", "TRIALING", "PAST_DUE", "PAUSED"];
+
+function fakeSubscriptionView(x: FakeSubscription) {
+  const periodOver = x.currentPeriodEnd !== null && Date.now() >= Date.parse(x.currentPeriodEnd);
+  const hasProvider = x.providerSubscriptionId !== null;
+  return {
+    id: x.id,
+    userId: x.userId,
+    plan: x.plan,
+    interval: x.interval,
+    status: x.status,
+    currentPeriodStart: x.currentPeriodStart,
+    currentPeriodEnd: x.currentPeriodEnd,
+    cancelAtPeriodEnd: x.cancelAtPeriodEnd,
+    providerCustomerId: x.providerCustomerId,
+    providerSubscriptionId: x.providerSubscriptionId,
+    lastEventAt: x.lastEventAt,
+    createdAt: x.createdAt,
+    updatedAt: x.updatedAt,
+    actions: {
+      cancelAtPeriodEnd: hasProvider && FAKE_CANCELLABLE.includes(x.status) && !x.cancelAtPeriodEnd && !periodOver,
+      cancelNow: hasProvider && (FAKE_CANCELLABLE.includes(x.status) || x.status === "DISPUTED"),
+      changePlan:
+        hasProvider && ["ACTIVE", "TRIALING"].includes(x.status) && fakeEffectivePlan(x) !== "FREE" && !x.cancelAtPeriodEnd,
+      clearDispute: x.status === "DISPUTED",
+    },
+  };
+}
+
+/** Keeps the fake person's account page in step with their subscription. */
+function syncSubscriptionToUser(x: FakeSubscription) {
+  const u = state.users.get(x.userId);
+  if (!u) return;
+  u.detail = {
+    ...u.detail,
+    subscription: {
+      plan: x.plan,
+      interval: x.interval,
+      status: x.status,
+      currentPeriodStart: x.currentPeriodStart,
+      currentPeriodEnd: x.currentPeriodEnd,
+      cancelAtPeriodEnd: x.cancelAtPeriodEnd,
+      providerCustomerId: x.providerCustomerId,
+      providerSubscriptionId: x.providerSubscriptionId,
+      lastEventAt: x.lastEventAt,
+    },
+    effectivePlan: fakeEffectivePlan(x),
+    generationBlocked: x.status === "DISPUTED",
   };
 }
 
@@ -1216,6 +1385,199 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
     return ok({ id: t.id, status: t.status, previousStatus, changed: true });
   },
 
+  // ── Step 5.1: subscriptions ─────────────────────────────────────────────
+  "GET /api/v1/admin/users/:id/subscription": ({ params }) => {
+    const u = state.users.get(params.id!);
+    if (!u) return fail(404, "not_found", "User not found");
+    const x = [...state.subscriptions.values()].find((s) => s.userId === params.id);
+    return ok({
+      userId: params.id,
+      effectivePlan: x ? fakeEffectivePlan(x) : "FREE",
+      generationBlocked: x?.status === "DISPUTED",
+      subscription: x ? fakeSubscriptionView(x) : null,
+      credits: u.detail.credits
+        ? {
+            planBalance: u.detail.credits.planBalance,
+            topupBalance: u.detail.credits.topupBalance,
+            allowancePlan: u.detail.credits.allowancePlan,
+            frozen: u.detail.state.creditsFrozenAt !== null,
+          }
+        : null,
+      refund: x ? x.refund : null,
+      refundPolicy: { firstPurchaseDays: 14, firstPurchaseMaxUsedPct: 20, renewalDays: 7 },
+      refundApprovals: x ? x.refundApprovals : [],
+      plans: FAKE_PLANS,
+    });
+  },
+
+  "GET /api/v1/admin/subscriptions": ({ query }) => {
+    const status = query.get("status");
+    const limit = Math.min(Math.max(Number(query.get("limit") ?? 50) || 50, 1), 100);
+    const cursor = query.get("cursor");
+    const all = [...state.subscriptions.values()]
+      .filter((x) => !status || x.status === status)
+      .sort((a, b) => (a.updatedAt === b.updatedAt ? b.id.localeCompare(a.id) : b.updatedAt.localeCompare(a.updatedAt)));
+    let start = 0;
+    if (cursor) {
+      const i = all.findIndex((x) => x.id === cursor);
+      if (i < 0) return fail(400, "invalid_cursor", "Unknown cursor");
+      start = i + 1;
+    }
+    const page = all.slice(start, start + limit);
+    return ok({
+      items: page.map((x) => ({ ...fakeSubscriptionView(x), effectivePlan: fakeEffectivePlan(x), disputedAt: x.disputedAt })),
+      nextCursor: start + limit < all.length ? page[page.length - 1]!.id : null,
+      total: all.length,
+    });
+  },
+
+  "POST /api/v1/admin/subscriptions/:id/cancel": ({ params, body, claims }) => {
+    const x = state.subscriptions.get(params.id!);
+    if (!x) return fail(404, "not_found", "Subscription not found");
+    const parsed = z.object({ when: z.enum(["period_end", "now"]) }).strict().safeParse(body);
+    if (!parsed.success) return fail(422, "validation_error", "Invalid body");
+    if (!claims.reason) return fail(400, "reason_required", "A reason is required");
+    const planBefore = fakeEffectivePlan(x);
+    let changed = true;
+    if (parsed.data.when === "period_end") {
+      if (!x.providerSubscriptionId || !FAKE_CANCELLABLE.includes(x.status))
+        return fail(409, "not_cancellable", "This subscription can't be cancelled at the period end");
+      changed = !x.cancelAtPeriodEnd;
+      x.cancelAtPeriodEnd = true;
+    } else {
+      if (!x.providerSubscriptionId) return fail(404, "not_found", "Subscription not found");
+      if (![...FAKE_CANCELLABLE, "DISPUTED"].includes(x.status))
+        return fail(409, "subscription_ended", "This subscription has already ended");
+      x.cancelAtPeriodEnd = false;
+      if (x.status !== "DISPUTED") x.status = "CANCELED";
+    }
+    x.updatedAt = new Date().toISOString();
+    syncSubscriptionToUser(x);
+    const u = state.users.get(x.userId);
+    if (u) fakeAudit(u, "ADMIN_CANCEL_SUBSCRIPTION", claims);
+    return ok({ subscription: fakeSubscriptionView(x), changed, planBefore, planAfter: fakeEffectivePlan(x) });
+  },
+
+  "POST /api/v1/admin/subscriptions/:id/change-plan": ({ params, body, claims }) => {
+    const x = state.subscriptions.get(params.id!);
+    if (!x) return fail(404, "not_found", "Subscription not found");
+    const parsed = z
+      .object({
+        plan: z.enum(["LITE", "STANDARD", "PRO"]),
+        interval: z.enum(["month", "year"]),
+        proration: z.enum(["charge_immediately", "charge_next_invoice", "none"]),
+        creditsAction: z.union([
+          z.literal("none"),
+          z.literal("set_to_plan"),
+          z.object({ adjust: z.number().int().min(-5000).max(5000) }).strict(),
+        ]),
+      })
+      .strict()
+      .safeParse(body);
+    if (!parsed.success) return fail(422, "validation_error", "Invalid body");
+    if (!claims.reason) return fail(400, "reason_required", "A reason is required");
+    const planBefore = fakeEffectivePlan(x);
+    if (!x.providerSubscriptionId || !["ACTIVE", "TRIALING"].includes(x.status) || planBefore === "FREE")
+      return fail(409, "subscription_not_active", "Only an active subscription can change plan");
+    if (x.cancelAtPeriodEnd) return fail(409, "cancel_scheduled", "A cancellation is scheduled; it must be undone first");
+    const { plan, interval, creditsAction } = parsed.data;
+    if (x.plan === plan && x.interval === interval) return fail(409, "same_plan", "This is already the plan");
+    const order = ["FREE", "LITE", "STANDARD", "PRO"];
+    const upgrade =
+      !(x.interval === "year" && interval === "month") &&
+      (order.indexOf(plan) > order.indexOf(x.plan) || (plan === x.plan && x.interval === "month" && interval === "year"));
+    x.plan = plan;
+    x.interval = interval;
+    x.updatedAt = new Date().toISOString();
+    const u = state.users.get(x.userId);
+    let creditsDelta: number | null = 0;
+    let creditsError: string | null = null;
+    let balance: { planBalance: number; topupBalance: number } | null = null;
+    if (u?.detail.credits) {
+      const c = u.detail.credits;
+      const allowance = FAKE_PLANS.find((p) => p.key === plan)!.credits;
+      if (creditsAction === "set_to_plan") {
+        creditsDelta = allowance - c.planBalance;
+        c.planBalance = allowance;
+      } else if (typeof creditsAction === "object") {
+        const n = creditsAction.adjust;
+        if (n > 0) {
+          c.planBalance += n;
+          creditsDelta = n;
+        } else if (c.planBalance + c.topupBalance < -n) {
+          creditsDelta = null;
+          creditsError = "bad_request";
+        } else {
+          const fromPlan = Math.min(c.planBalance, -n);
+          c.planBalance -= fromPlan;
+          c.topupBalance -= -n - fromPlan;
+          creditsDelta = n;
+        }
+      }
+      c.total = c.planBalance + c.topupBalance;
+      c.allowancePlan = plan;
+      balance = { planBalance: c.planBalance, topupBalance: c.topupBalance };
+    }
+    syncSubscriptionToUser(x);
+    if (u) fakeAudit(u, "ADMIN_CHANGE_PLAN", claims);
+    return ok({
+      subscription: fakeSubscriptionView(x),
+      kind: upgrade ? "upgrade" : "downgrade",
+      planBefore,
+      planAfter: fakeEffectivePlan(x),
+      creditsDelta,
+      creditsError,
+      balance,
+    });
+  },
+
+  "POST /api/v1/admin/subscriptions/:id/clear-dispute": ({ params, body, claims }) => {
+    const x = state.subscriptions.get(params.id!);
+    if (!x) return fail(404, "not_found", "Subscription not found");
+    const parsed = z.object({ status: z.enum(["ACTIVE", "CANCELED", "EXPIRED"]) }).strict().safeParse(body);
+    if (!parsed.success) return fail(422, "validation_error", "Invalid body");
+    if (!claims.reason) return fail(400, "reason_required", "A reason is required");
+    if (x.status !== "DISPUTED") return fail(409, "not_disputed", "This subscription is not disputed");
+    const planBefore = fakeEffectivePlan(x);
+    x.status = parsed.data.status;
+    if (x.status !== "ACTIVE") x.cancelAtPeriodEnd = false;
+    x.updatedAt = new Date().toISOString();
+    syncSubscriptionToUser(x);
+    const u = state.users.get(x.userId);
+    if (u) fakeAudit(u, "ADMIN_CLEAR_DISPUTE", claims);
+    return ok({ subscription: fakeSubscriptionView(x), planBefore, planAfter: fakeEffectivePlan(x) });
+  },
+
+  "POST /api/v1/admin/refund-approvals": ({ body, claims }) => {
+    const parsed = z
+      .object({
+        subscriptionId: z.string().min(1).max(64),
+        amountCents: z.number().int().min(1).max(1_000_000),
+        note: z.string().trim().min(3).max(1000),
+      })
+      .strict()
+      .safeParse(body);
+    if (!parsed.success) return fail(422, "validation_error", "Invalid body");
+    if (!claims.reason) return fail(400, "reason_required", "A reason is required");
+    const x = state.subscriptions.get(parsed.data.subscriptionId);
+    if (!x) return fail(404, "not_found", "Subscription not found");
+    const approval: KlecxRefundApproval = {
+      id: `fake-audit-${randomUUID().slice(0, 12)}`,
+      subscriptionId: x.id,
+      amountCents: parsed.data.amountCents,
+      note: parsed.data.note,
+      eligibleAtApproval: x.refund.eligible,
+      ruleAtApproval: x.refund.rule,
+      adminId: claims.sub,
+      adminEmail: claims.email,
+      createdAt: new Date().toISOString(),
+    };
+    x.refundApprovals.unshift(approval);
+    const u = state.users.get(x.userId);
+    if (u) fakeAudit(u, "ADMIN_REFUND_APPROVED", claims);
+    return ok({ id: approval.id, createdAt: approval.createdAt, refund: x.refund });
+  },
+
   "GET /api/v1/admin/users/:id/costs": ({ params, query }) => {
     const u = state.users.get(params.id!);
     if (!u) return fail(404, "not_found", "User not found");
@@ -1344,6 +1706,36 @@ export const fakeKlecx = {
       ...input,
     });
     return id;
+  },
+  /** Step 5.1: adds a subscription (missing fields get defaults: ACTIVE Standard monthly). Returns its id. */
+  addSubscription(input: Partial<FakeSubscription> & { userId: string }): string {
+    const id = input.id ?? `subr_${randomUUID().slice(0, 12)}`;
+    const now = Date.now();
+    const x: FakeSubscription = {
+      id,
+      plan: "STANDARD",
+      interval: "month",
+      status: "ACTIVE",
+      currentPeriodStart: new Date(now - 5 * 86_400_000).toISOString(),
+      currentPeriodEnd: new Date(now + 25 * 86_400_000).toISOString(),
+      cancelAtPeriodEnd: false,
+      providerCustomerId: `cust_${id}`,
+      providerSubscriptionId: `sub_${id}`,
+      lastEventAt: new Date(now - 5 * 86_400_000).toISOString(),
+      createdAt: new Date(now - 35 * 86_400_000).toISOString(),
+      updatedAt: new Date(now - 5 * 86_400_000).toISOString(),
+      disputedAt: null,
+      refund: { eligible: false, rule: null, creditsUsedPct: null, daysSincePayment: null, paymentNumber: 0, previousRefunds: 0, paidAt: null },
+      refundApprovals: [],
+      ...input,
+    };
+    state.subscriptions.set(id, x);
+    syncSubscriptionToUser(x);
+    return id;
+  },
+  /** Step 5.1: a subscription as the fake holds it (tests). */
+  subscription(id: string): FakeSubscription | undefined {
+    return state.subscriptions.get(id);
   },
   /** Step 4.5: a ticket as the fake holds it (tests). */
   ticket(id: string): FakeTicket | undefined {

@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "vyraxity/klecx step/bo-4-5-support-tickets merged with dev (ADMIN_ROUTES, 2026-12-16; includes Steps 3.2, 4.1, 4.2, 4.3, 4.4, 4.5 and 6.1)",
+  "recordedFrom": "vyraxity/klecx step/bo-5-1-subscriptions (ADMIN_ROUTES, 2026-12-17; includes Steps 3.2, 4.1, 4.2, 4.3, 4.4, 4.5, 5.1 and 6.1)",
   "meta": {
     "environment": "klecx-local",
     "version": null,
@@ -173,6 +173,36 @@
         "method": "PATCH",
         "path": "/api/v1/admin/support-tickets/:id",
         "permission": "support.manage"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/users/:id/subscription",
+        "permission": "billing.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/subscriptions",
+        "permission": "billing.read"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/subscriptions/:id/cancel",
+        "permission": "billing.manage"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/subscriptions/:id/change-plan",
+        "permission": "billing.manage"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/subscriptions/:id/clear-dispute",
+        "permission": "billing.manage"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/refund-approvals",
+        "permission": "billing.manage"
       },
       {
         "method": "GET",
