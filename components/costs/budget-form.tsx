@@ -9,42 +9,63 @@ import { FormError } from "@/components/auth/form-message";
 import { ReasonField } from "@/components/shared";
 import { useAdminAction } from "@/components/admin/use-admin-action";
 
+import type { SetVendorBudgetResult } from "@/server/services/cost-entries";
+
 /** A vendor's monthly budget from a month on (`costs.manage`, audited). Empty = no budget. */
 export function BudgetForm({
   vendor,
   defaultMonth,
   current,
+  onSaved,
 }: {
   vendor: string;
   defaultMonth: string;
   current: string;
+  onSaved?: () => void;
 }) {
   const [effectiveFrom, setEffectiveFrom] = useState(defaultMonth);
   const [amountUsd, setAmountUsd] = useState(current);
   const [reason, setReason] = useState("");
-  const [saved, setSaved] = useState(false);
-  const { run, pending, error, dialog } = useAdminAction<void>();
+  const [statusMessage, setStatusMessage] = useState<{
+    tone: "ok" | "warn";
+    text: string;
+  } | null>(null);
+  const { run, pending, error, dialog } =
+    useAdminAction<SetVendorBudgetResult>();
   return (
     <form
       className="grid max-w-2xl gap-4 sm:grid-cols-2"
       onSubmit={(e) => {
         e.preventDefault();
-        setSaved(false);
+        setStatusMessage(null);
         run(
           () =>
             setVendorBudgetAction({ vendor, effectiveFrom, amountUsd, reason }),
-          () => {
-            setSaved(true);
+          (res) => {
+            if (res.klecxSync === "synced") {
+              setStatusMessage({
+                tone: "ok",
+                text: "Saved and synced to Klecx.",
+              });
+            } else if (res.klecxSync === "failed") {
+              setStatusMessage({
+                tone: "warn",
+                text: `Saved locally, but Klecx sync failed: ${res.klecxError?.message ?? "unreachable"}. Retry from Costs → Budgets.`,
+              });
+            } else {
+              setStatusMessage({ tone: "ok", text: "Saved." });
+            }
             setReason("");
+            onSaved?.();
           }
         );
       }}
     >
       {dialog}
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="budget-from">From month</Label>
+        <Label htmlFor={`budget-from-${vendor}`}>From month</Label>
         <Input
-          id="budget-from"
+          id={`budget-from-${vendor}`}
           type="month"
           required
           value={effectiveFrom}
@@ -52,9 +73,11 @@ export function BudgetForm({
         />
       </div>
       <div className="flex flex-col gap-1.5">
-        <Label htmlFor="budget-amount">Budget in USD per month</Label>
+        <Label htmlFor={`budget-amount-${vendor}`}>
+          Budget in USD per month
+        </Label>
         <Input
-          id="budget-amount"
+          id={`budget-amount-${vendor}`}
           inputMode="decimal"
           placeholder="Empty = no budget"
           value={amountUsd}
@@ -62,7 +85,7 @@ export function BudgetForm({
         />
       </div>
       <ReasonField
-        id="budget-reason"
+        id={`budget-reason-${vendor}`}
         value={reason}
         onChange={setReason}
         className="sm:col-span-2"
@@ -71,9 +94,16 @@ export function BudgetForm({
         <Button type="submit" disabled={pending}>
           {pending ? "Saving…" : "Save budget"}
         </Button>
-        {saved ? (
-          <p role="status" className="text-success text-sm">
-            Saved.
+        {statusMessage ? (
+          <p
+            role="status"
+            className={
+              statusMessage.tone === "warn"
+                ? "text-warning text-sm"
+                : "text-success text-sm"
+            }
+          >
+            {statusMessage.text}
           </p>
         ) : null}
         <FormError message={error} />

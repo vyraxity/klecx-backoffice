@@ -127,6 +127,7 @@ describe("permissions", () => {
       "/costs/top-accounts",
       "/costs/pnl",
       "/costs/vendors",
+      "/costs/budgets",
       "/costs/settings",
     ]);
     expect(await hrefs(["operations"])).toEqual([

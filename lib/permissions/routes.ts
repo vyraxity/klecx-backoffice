@@ -59,6 +59,8 @@ export const ROUTE_PERMISSIONS: Record<
   "/costs/vendors": "costs.manage",
   "/costs/vendors/[key]": "costs.manage",
   "/costs/settings": "costs.manage",
+  // Costs (Step 3.5).
+  "/costs/budgets": "costs.manage",
   // Costs (Step 3.3).
   "/costs": "costs.read",
   "/costs/explorer": "costs.read",

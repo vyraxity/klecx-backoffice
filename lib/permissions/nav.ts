@@ -40,7 +40,8 @@ export type NavIconName =
   | "user-x"
   | "clock"
   | "coins"
-  | "ban";
+  | "ban"
+  | "target";
 
 export type NavItem = {
   href: string;
@@ -193,6 +194,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "Costs",
     anyOf: ["costs.manage"],
     icon: "receipt",
+  },
+  // Step 3.5.
+  {
+    href: "/costs/budgets",
+    label: "Budgets",
+    group: "Costs",
+    anyOf: ["costs.manage"],
+    icon: "target",
   },
   {
     href: "/costs/settings",

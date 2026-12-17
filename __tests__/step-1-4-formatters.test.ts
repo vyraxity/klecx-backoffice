@@ -127,7 +127,7 @@ describe("permission-filtered navigation", () => {
         ...(perms.includes("costs.accounts") ? ["/costs/top-accounts"] : []),
         ...(perms.includes("costs.read") ? ["/costs/pnl"] : []),
         ...(perms.includes("costs.manage")
-          ? ["/costs/vendors", "/costs/settings"]
+          ? ["/costs/vendors", "/costs/budgets", "/costs/settings"]
           : []),
       ];
       expect(hrefs.filter((h) => h.startsWith("/costs"))).toEqual(costs);

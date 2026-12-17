@@ -11,8 +11,9 @@ import {
   type CostSettingsInput,
 } from "@/server/services/cost-entries";
 import { fetchCloudinaryUsageNow } from "@/server/services/pnl";
+import { syncAiBudgetToKlecx } from "@/server/services/budgets";
 
-/** Costs → Vendors & invoices and Cost settings (`costs.manage`, checked by the services; every change audited). */
+/** Costs → Vendors & invoices, Budgets, and Cost settings (`costs.manage`, checked by the services; every change audited). */
 
 export async function addCostEntryAction(input: CostEntryInput) {
   return runAdminAction((actor) => addCostEntry(actor, input));
@@ -43,6 +44,13 @@ export async function setVendorBudgetAction(input: {
   reason: string;
 }) {
   return runAdminAction((actor) => setVendorBudget(actor, input));
+}
+
+export async function syncAiBudgetAction(input?: {
+  reason?: string;
+  idempotencyKey?: string;
+}) {
+  return runAdminAction((actor) => syncAiBudgetToKlecx(actor, input));
 }
 
 export async function fetchCloudinaryUsageAction() {
