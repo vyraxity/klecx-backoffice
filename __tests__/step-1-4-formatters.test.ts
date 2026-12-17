@@ -107,7 +107,8 @@ describe("permission-filtered navigation", () => {
       expect(groups.includes("People")).toBe(people);
       // Support → Inbox (Step 4.5) needs support.read.
       expect(groups.includes("Support")).toBe(role.permissions.includes("support.read"));
-      expect(groups).not.toContain("Billing");
+      // Billing → Disputes (Step 5.1) needs billing.read.
+      expect(groups.includes("Billing")).toBe(role.permissions.includes("billing.read"));
       // Operations → Feature switches (Step 6.1) needs features.read.
       const features = role.permissions.includes("features.read");
       expect(groups.includes("Operations")).toBe(features);
@@ -133,6 +134,7 @@ describe("permission-filtered navigation", () => {
           "/people/reserved-usernames",
           "/people/deletions",
           "/support",
+          "/billing/disputes",
           "/operations/features",
           "/approvals",
           "/admins",
@@ -147,6 +149,7 @@ describe("permission-filtered navigation", () => {
           // Step 4.4: People → Deletions needs users.deletion.
           ...(perms.includes("users.deletion") ? ["/people/deletions"] : []),
           ...(role.permissions.includes("support.read") ? ["/support"] : []),
+          ...(perms.includes("billing.read") ? ["/billing/disputes"] : []),
           ...(features ? ["/operations/features"] : []),
           "/approvals",
         ]);
