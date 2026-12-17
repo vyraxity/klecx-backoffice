@@ -224,6 +224,7 @@ describe("navigation", () => {
       "Deletions",
       "Over collaborator limit",
       "Inbox",
+      "Disputes",
       "Summary",
       "Explorer",
       "Plans",
@@ -256,6 +257,7 @@ describe("navigation", () => {
       "Deletions",
       "Over collaborator limit",
       "Inbox",
+      "Disputes",
       "Feature switches",
       "Approvals",
     ]);

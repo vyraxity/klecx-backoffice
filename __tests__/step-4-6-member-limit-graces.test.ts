@@ -204,6 +204,28 @@ describe("Step 4.6 — extendMemberLimitGrace() and restoreMemberLimit()", () =>
     expect(audit?.result).toBe("refused");
   });
 
+  it("refuses Restore while the grace runs and the owner is still over the limit (it would cancel the grace)", async () => {
+    fakeKlecx.setMemberLimitGrace({
+      ownerId: "usr_active_over",
+      plan: "FREE",
+      collaborators: 3,
+      limit: 0,
+      currentLimit: 0,
+      suspendedMembersCount: 0,
+      enforcedAt: null,
+    });
+    const { actor: support } = await staff(["support"]);
+    await expect(
+      runMemberLimitGraceAction(support, {
+        kind: "restore",
+        userId: "usr_active_over",
+        reason: "Trying to restore during grace",
+      })
+    ).rejects.toMatchObject({ code: "grace_active" });
+    const after = await listMemberLimitGraces(support, {});
+    expect(after.items.some((i) => i.ownerId === "usr_active_over")).toBe(true);
+  });
+
   it("restores within plan limit, clears the grace, and audits in admin_audit_log", async () => {
     fakeKlecx.setMemberLimitGrace({
       ownerId: "usr_restorable",

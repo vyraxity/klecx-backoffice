@@ -238,6 +238,37 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     path: "/api/v1/admin/users/:id/member-limit-grace/restore",
     permission: "collaborators.manage",
   },
+  // Step 5.1 — subscriptions and their actions.
+  {
+    method: "GET",
+    path: "/api/v1/admin/users/:id/subscription",
+    permission: "billing.read",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/subscriptions",
+    permission: "billing.read",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/subscriptions/:id/cancel",
+    permission: "billing.manage",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/subscriptions/:id/change-plan",
+    permission: "billing.manage",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/subscriptions/:id/clear-dispute",
+    permission: "billing.manage",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/refund-approvals",
+    permission: "billing.manage",
+  },
 ];
 
 /** `/api/v1/admin/users/:id/suspend` → a RegExp matching one concrete path. */

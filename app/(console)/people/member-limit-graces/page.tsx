@@ -23,6 +23,11 @@ const PLAN_LABELS: Record<"FREE" | "LITE" | "STANDARD" | "PRO", string> = {
   PRO: "Pro",
 };
 
+/** Restore applies once the grace was enforced, or when the owner is back within the limit. */
+function canRestore(g: { state: MemberLimitGraceState; collaborators: number; currentLimit: number }) {
+  return g.state === "enforced" || g.collaborators <= g.currentLimit;
+}
+
 /**
  * People → Over collaborator limit (guide Step 4.6, `ADMIN_CONSOLE.md` §8,
  * `users.read`): owners with an active or enforced collaborator-limit grace
@@ -213,11 +218,15 @@ export default async function MemberLimitGracesPage({
                                 target={targetLabel}
                               />
                             ) : null}
-                            <MemberLimitGraceActionButton
-                              kind="restore"
-                              userId={g.ownerId}
-                              target={targetLabel}
-                            />
+                            {/* Restoring deletes the grace, so Klecx refuses it while
+                                the grace runs and the owner is still over the limit. */}
+                            {canRestore(g) ? (
+                              <MemberLimitGraceActionButton
+                                kind="restore"
+                                userId={g.ownerId}
+                                target={targetLabel}
+                              />
+                            ) : null}
                           </div>
                         </td>
                       ) : null}
