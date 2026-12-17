@@ -141,8 +141,26 @@ type FakeState = {
   deletionErrors: Map<string, { code: string; at: string }>;
   /** Step 4.5: support tickets, by id. */
   tickets: Map<string, FakeTicket>;
+  /** Step 4.6: collaborator-limit grace periods, by ownerId. */
+  memberLimitGraces: Map<string, FakeMemberLimitGrace>;
   /** Step 5.1: subscriptions, by our subscription id. */
   subscriptions: Map<string, FakeSubscription>;
+};
+
+/** Step 4.6: a collaborator-limit grace period in the fake. */
+export type FakeMemberLimitGrace = {
+  id: string;
+  ownerId: string;
+  ownerName: string | null;
+  ownerEmail: string;
+  plan: "FREE" | "LITE" | "STANDARD" | "PRO";
+  collaborators: number;
+  limit: number;
+  currentLimit: number;
+  suspendedMembersCount: number;
+  graceEndsAt: string;
+  enforcedAt: string | null;
+  createdAt: string;
 };
 
 /** Step 5.1: a subscription as Klecx stores it, plus what the fake needs for its answers. */
@@ -207,6 +225,27 @@ export type FakeCostPeriod = {
   breakageMicroUsd: number;
 };
 
+function demoMemberLimitGraces(): FakeMemberLimitGrace[] {
+  const now = Date.now();
+  const day = 24 * 60 * 60 * 1000;
+  return [
+    {
+      id: "mlg_demo_active",
+      ownerId: DEMO_USER_ID,
+      ownerName: "Demo Person",
+      ownerEmail: "demo.person@example.com",
+      plan: "STANDARD",
+      collaborators: 3,
+      limit: 1,
+      currentLimit: 1,
+      suspendedMembersCount: 0,
+      graceEndsAt: new Date(now + 6 * day).toISOString(),
+      enforcedAt: null,
+      createdAt: new Date(now - 8 * day).toISOString(),
+    },
+  ];
+}
+
 function freshState(): FakeState {
   return {
     features: new Map(
@@ -227,6 +266,7 @@ function freshState(): FakeState {
     costMonths: new Map(),
     storedBytes: new Map(),
     tickets: new Map(demoTickets().map((t) => [t.id, t])),
+    memberLimitGraces: new Map(demoMemberLimitGraces().map((g) => [g.ownerId, g])),
     subscriptions: new Map(demoSubscriptions().map((x) => [x.id, x])),
     exports: new Map([[DEMO_USER_ID, demoExports()]]),
     deletionErrors: new Map(),
@@ -1385,6 +1425,135 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
     return ok({ id: t.id, status: t.status, previousStatus, changed: true });
   },
 
+  // Step 4.6 — collaborator-limit grace periods.
+  "GET /api/v1/admin/member-limit-graces": ({ query, claims }) => {
+    const pii = claims.perms.includes("users.pii");
+    const stateFilter = query.get("state");
+    const all = [...state.memberLimitGraces.values()];
+    const activeCount = all.filter((g) => g.enforcedAt === null).length;
+    const enforcedCount = all.filter((g) => g.enforcedAt !== null).length;
+    const filtered = all.filter((g) => {
+      if (stateFilter === "active") return g.enforcedAt === null;
+      if (stateFilter === "enforced") return g.enforcedAt !== null;
+      return true;
+    });
+    if (stateFilter === "enforced") {
+      filtered.sort((a, b) => (b.enforcedAt ?? "").localeCompare(a.enforcedAt ?? ""));
+    } else {
+      filtered.sort((a, b) => a.graceEndsAt.localeCompare(b.graceEndsAt));
+    }
+    const items = filtered.map((g) => ({
+      id: g.id,
+      ownerId: g.ownerId,
+      ownerName: pii ? g.ownerName : null,
+      ownerEmail: pii ? g.ownerEmail : maskEmail(g.ownerEmail),
+      ownerEmailMasked: !pii,
+      plan: g.plan,
+      collaborators: g.collaborators,
+      limit: g.limit,
+      currentLimit: g.currentLimit,
+      suspendedMembersCount: g.suspendedMembersCount,
+      state: g.enforcedAt ? ("enforced" as const) : ("active" as const),
+      graceEndsAt: g.graceEndsAt,
+      enforcedAt: g.enforcedAt,
+      createdAt: g.createdAt,
+    }));
+    return ok({
+      items,
+      counts: { active: activeCount, enforced: enforcedCount },
+      nextCursor: null,
+      hasPii: pii,
+    });
+  },
+  "POST /api/v1/admin/users/:id/member-limit-grace/extend": ({ params, body, claims }) => {
+    const parsed = z
+      .object({
+        days: z.number().int().min(1).max(30),
+        reason: z.string().trim().min(3).max(500).optional(),
+      })
+      .strict()
+      .safeParse(body);
+    if (!parsed.success) return fail(422, "validation_error", "Invalid extend payload");
+    const reason = (parsed.data.reason ?? claims.reason ?? "").trim();
+    if (reason.length < 3 || reason.length > 500) {
+      return fail(422, "validation_error", "Reason must be between 3 and 500 characters");
+    }
+    const g = state.memberLimitGraces.get(params.id!);
+    if (!g) return fail(404, "not_found", "Collaborator-limit grace period not found");
+    if (g.enforcedAt !== null) {
+      return fail(409, "grace_already_enforced", "This grace period has already been enforced; restore members instead");
+    }
+    const previousGraceEndsAt = g.graceEndsAt;
+    const now = Date.now();
+    const base = Math.max(Date.parse(g.graceEndsAt), now);
+    g.graceEndsAt = new Date(base + parsed.data.days * 24 * 60 * 60 * 1000).toISOString();
+    const u = state.users.get(params.id!);
+    if (u) {
+      u.detail.collaboratorGrace = {
+        limit: g.limit,
+        graceEndsAt: g.graceEndsAt,
+        enforcedAt: null,
+        active: true,
+      };
+      u.audit.unshift({
+        id: `fake-audit-${randomUUID().slice(0, 12)}`,
+        createdAt: new Date().toISOString(),
+        action: "ADMIN_EXTEND_MEMBER_LIMIT_GRACE",
+        actorType: "ADMIN",
+        actorUserId: null,
+        adminId: claims.sub,
+        adminEmail: claims.email,
+        targetId: params.id!,
+        reason,
+        ids: {},
+      });
+    }
+    return ok({
+      ownerId: g.ownerId,
+      limit: g.limit,
+      previousGraceEndsAt,
+      graceEndsAt: g.graceEndsAt,
+      daysAdded: parsed.data.days,
+    });
+  },
+  "POST /api/v1/admin/users/:id/member-limit-grace/restore": ({ params, body, claims }) => {
+    const parsed = z
+      .object({ reason: z.string().trim().min(3).max(500).optional() })
+      .strict()
+      .safeParse(body ?? {});
+    if (!parsed.success) return fail(422, "validation_error", "Invalid restore payload");
+    const reason = (parsed.data.reason ?? claims.reason ?? "").trim();
+    if (reason.length < 3 || reason.length > 500) {
+      return fail(422, "validation_error", "Reason must be between 3 and 500 characters");
+    }
+    const g = state.memberLimitGraces.get(params.id!);
+    if (!g) return fail(404, "not_found", "Collaborator-limit grace period not found");
+    // Like Klecx: restoring deletes the grace, so it's refused while the
+    // grace runs and the owner is still over their current limit.
+    if (g.enforcedAt === null && g.collaborators > g.currentLimit) {
+      return fail(409, "grace_active", "The grace period is still running and the owner is still over their limit; extend it instead");
+    }
+    const room = Math.max(0, g.currentLimit - g.collaborators);
+    const restoredCount = Math.min(g.suspendedMembersCount, room);
+    state.memberLimitGraces.delete(params.id!);
+    const u = state.users.get(params.id!);
+    if (u) {
+      u.detail.collaboratorGrace = null;
+      u.audit.unshift({
+        id: `fake-audit-${randomUUID().slice(0, 12)}`,
+        createdAt: new Date().toISOString(),
+        action: "ADMIN_RESTORE_MEMBER_LIMIT",
+        actorType: "ADMIN",
+        actorUserId: null,
+        adminId: claims.sub,
+        adminEmail: claims.email,
+        targetId: params.id!,
+        reason,
+        ids: {},
+      });
+    }
+    return ok({ ownerId: g.ownerId, restoredCount });
+  },
   // ── Step 5.1: subscriptions ─────────────────────────────────────────────
   "GET /api/v1/admin/users/:id/subscription": ({ params }) => {
     const u = state.users.get(params.id!);
@@ -1740,6 +1909,29 @@ export const fakeKlecx = {
   /** Step 4.5: a ticket as the fake holds it (tests). */
   ticket(id: string): FakeTicket | undefined {
     return state.tickets.get(id);
+  },
+  /** Step 4.6: seed or replace a collaborator-limit grace period (tests). */
+  setMemberLimitGrace(input: Partial<FakeMemberLimitGrace> & { ownerId: string }): FakeMemberLimitGrace {
+    const entry: FakeMemberLimitGrace = {
+      id: input.id ?? `mlg_${randomUUID().slice(0, 12)}`,
+      ownerId: input.ownerId,
+      ownerName: input.ownerName !== undefined ? input.ownerName : "Over-limit Owner",
+      ownerEmail: input.ownerEmail ?? `${input.ownerId}@example.com`,
+      plan: input.plan ?? "FREE",
+      collaborators: input.collaborators ?? 3,
+      limit: input.limit ?? 1,
+      currentLimit: input.currentLimit ?? input.limit ?? 1,
+      suspendedMembersCount: input.suspendedMembersCount ?? 0,
+      graceEndsAt: input.graceEndsAt ?? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+      enforcedAt: input.enforcedAt ?? null,
+      createdAt: input.createdAt ?? new Date().toISOString(),
+    };
+    state.memberLimitGraces.set(entry.ownerId, entry);
+    return entry;
+  },
+  /** Step 4.6: remove all collaborator-limit grace periods in the fake (tests). */
+  clearMemberLimitGraces() {
+    state.memberLimitGraces.clear();
   },
   get requests(): readonly RecordedRequest[] {
     return state.requests;

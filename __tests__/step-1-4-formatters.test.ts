@@ -133,6 +133,7 @@ describe("permission-filtered navigation", () => {
           "/people",
           "/people/reserved-usernames",
           "/people/deletions",
+          "/people/member-limit-graces",
           "/support",
           "/billing/disputes",
           "/operations/features",
@@ -148,6 +149,8 @@ describe("permission-filtered navigation", () => {
           ...(people ? ["/people", "/people/reserved-usernames"] : []),
           // Step 4.4: People → Deletions needs users.deletion.
           ...(perms.includes("users.deletion") ? ["/people/deletions"] : []),
+          // Step 4.6: People → Over collaborator limit needs users.read.
+          ...(people ? ["/people/member-limit-graces"] : []),
           ...(role.permissions.includes("support.read") ? ["/support"] : []),
           ...(perms.includes("billing.read") ? ["/billing/disputes"] : []),
           ...(features ? ["/operations/features"] : []),

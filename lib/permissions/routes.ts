@@ -40,6 +40,8 @@ export const ROUTE_PERMISSIONS: Record<
   // Step 4.4.
   "/people/deletions": "users.deletion",
   "/people/[userId]/exports": "exports.manage",
+  // Step 4.6.
+  "/people/member-limit-graces": "users.read",
   // Step 4.5: support.
   "/people/[userId]/support": "support.read",
   "/support": "support.read",
