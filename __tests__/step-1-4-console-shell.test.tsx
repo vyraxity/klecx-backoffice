@@ -107,9 +107,15 @@ describe("<ConsoleShell>", () => {
           within(sidebar).getByRole("link", { name: "Plans" })
         ).toBeInTheDocument();
       } else {
-        expect(within(sidebar).queryByRole("link", { name: "Summary" })).toBeNull();
-        expect(within(sidebar).queryByRole("link", { name: "Explorer" })).toBeNull();
-        expect(within(sidebar).queryByRole("link", { name: "Plans" })).toBeNull();
+        expect(
+          within(sidebar).queryByRole("link", { name: "Summary" })
+        ).toBeNull();
+        expect(
+          within(sidebar).queryByRole("link", { name: "Explorer" })
+        ).toBeNull();
+        expect(
+          within(sidebar).queryByRole("link", { name: "Plans" })
+        ).toBeNull();
       }
       if (perms.has("costs.accounts")) {
         expect(
@@ -126,7 +132,9 @@ describe("<ConsoleShell>", () => {
           within(sidebar).getByRole("link", { name: "People" })
         ).toBeInTheDocument();
       } else {
-        expect(within(sidebar).queryByRole("link", { name: "People" })).toBeNull();
+        expect(
+          within(sidebar).queryByRole("link", { name: "People" })
+        ).toBeNull();
       }
       // Support → Inbox (Step 4.5) needs support.read.
       if (role.permissions.includes("support.read")) {
@@ -134,7 +142,9 @@ describe("<ConsoleShell>", () => {
           within(sidebar).getByRole("link", { name: "Inbox" })
         ).toBeInTheDocument();
       } else {
-        expect(within(sidebar).queryByRole("link", { name: "Inbox" })).toBeNull();
+        expect(
+          within(sidebar).queryByRole("link", { name: "Inbox" })
+        ).toBeNull();
         expect(within(sidebar).queryByText("Support")).toBeNull();
       }
       // Billing → Disputes (Step 5.1) needs billing.read.
@@ -143,7 +153,19 @@ describe("<ConsoleShell>", () => {
           within(sidebar).getByRole("link", { name: "Disputes" })
         ).toBeInTheDocument();
       } else {
-        expect(within(sidebar).queryByRole("link", { name: "Disputes" })).toBeNull();
+        expect(
+          within(sidebar).queryByRole("link", { name: "Disputes" })
+        ).toBeNull();
+      }
+      // Billing → Adjustments (Step 5.2) needs credits.read.
+      if (role.permissions.includes("credits.read")) {
+        expect(
+          within(sidebar).getByRole("link", { name: "Adjustments" })
+        ).toBeInTheDocument();
+      } else {
+        expect(
+          within(sidebar).queryByRole("link", { name: "Adjustments" })
+        ).toBeNull();
       }
       // Costs (Steps 3.3, 3.4) shows with costs.read, costs.accounts or costs.manage.
       const hasCosts = role.permissions.some(

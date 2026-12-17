@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "vyraxity/klecx step/bo-4-6-member-limit-graces (ADMIN_ROUTES, 2026-12-17; includes Steps 3.2, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 5.1 and 6.1)",
+  "recordedFrom": "vyraxity/klecx dev with step/bo-5-2-credits (ADMIN_ROUTES, 2026-12-17; includes Steps 3.2, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 5.1, 5.2 and 6.1)",
   "meta": {
     "environment": "klecx-local",
     "version": null,
@@ -283,6 +283,36 @@
         "method": "GET",
         "path": "/api/v1/admin/users/:id/costs",
         "permission": "costs.accounts"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/users/:id/credits",
+        "permission": "credits.read"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/users/:id/credits/adjust",
+        "permission": "credits.adjust"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/users/:id/credit-history",
+        "permission": "credits.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/users/:id/usage/summary",
+        "permission": "credits.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/users/:id/usage/timeseries",
+        "permission": "credits.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/users/:id/usage/by-member",
+        "permission": "credits.read"
       },
       {
         "method": "GET",

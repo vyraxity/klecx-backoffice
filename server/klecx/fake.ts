@@ -50,6 +50,12 @@ import {
 } from "@/lib/schemas/klecx/support";
 import type { KlecxDataExport } from "@/lib/schemas/klecx/deletions";
 import type { KlecxRefundApproval } from "@/lib/schemas/klecx/subscriptions";
+import {
+  fakeCreditRoutes,
+  fakeCreditsOf,
+  resetFakeCredits,
+  setFakeCredits,
+} from "@/server/klecx/fake-credits";
 
 /**
  * An in-process fake of Klecx's admin API (Step 2.2), for tests and local
@@ -668,6 +674,7 @@ function demoUser(): FakeUser {
 }
 
 let state = freshState();
+resetFakeCredits(DEMO_USER_ID);
 
 // ── Route handlers ─────────────────────────────────────────────────────────
 
@@ -686,9 +693,13 @@ type FakeContext = {
     reason?: string;
     ipSubject?: string;
     approvalId?: string;
+    /** Step 5.2: credit-adjustment limits and an approved delta. */
+    credits?: { limit: number | null; dailyLimit: number | null; approvedDelta?: number };
   };
   meta: KlecxMeta;
   audience: string;
+  /** The `Idempotency-Key` header (writes). */
+  idempotencyKey: string | null;
 };
 type FakeResult =
   | { status: number; data: unknown }
@@ -749,6 +760,17 @@ function fakeAudit(
 
 /** `"<METHOD> <pattern>"` → behaviour. */
 const FAKE_ROUTES: Record<string, FakeHandler> = {
+  // Step 5.2 — credits (`server/klecx/fake-credits.ts`).
+  ...fakeCreditRoutes({
+    person: (id) => {
+      const u = state.users.get(id);
+      return u ? { deleted: u.detail.state.deletedAt !== null } : null;
+    },
+    audit: (id, claims, action) => {
+      const u = state.users.get(id);
+      if (u) fakeAudit(u, action, claims);
+    },
+  }),
   // Overrides first; then Step 3.4's per-month numbers once a test set any
   // (`setCostMonth`, `setStoredBytes`); otherwise Step 3.3's demo data.
   "GET /api/v1/admin/costs/summary": ({ query }) => {
@@ -1794,6 +1816,15 @@ export const fakeKlecx = {
   /** Back to the initial state (every feature on, no queued failures). */
   reset() {
     state = freshState();
+    resetFakeCredits(DEMO_USER_ID);
+  },
+  /** Step 5.2: a person's credit balance in the fake (creates their credit account). */
+  setCredits(userId: string, plan: number, topup = 0) {
+    setFakeCredits(userId, plan, topup);
+  },
+  /** Step 5.2: a person's credit balance in the fake (null = no credit account). */
+  credits(userId: string) {
+    return fakeCreditsOf(userId);
   },
   /** The next answer is this error (after the token checks pass). */
   failNext(
@@ -2021,6 +2052,13 @@ const claimsSchema = z.object({
   reason: z.string().max(500).optional(),
   ipSubject: z.string().max(128).optional(),
   approvalId: z.string().max(128).optional(),
+  credits: z
+    .object({
+      limit: z.number().int().nullable(),
+      dailyLimit: z.number().int().nullable(),
+      approvedDelta: z.number().int().optional(),
+    })
+    .optional(),
 });
 
 function json(status: number, payload: unknown, requestId: string): Response {
@@ -2188,6 +2226,7 @@ export async function fakeKlecxFetch(
     claims,
     meta,
     audience: config.audience,
+    idempotencyKey: headers.get("idempotency-key"),
   });
   return answer(
     "error" in result

@@ -23,7 +23,7 @@ export type PersonTabEntry = {
 export const PERSON_TAB_REGISTRY: readonly PersonTabEntry[] = [
   { tab: "overview", label: "Overview", anyOf: ["users.read"], order: 10 },
   { tab: "billing", label: "Billing", anyOf: ["billing.read"], order: 20 },
-  // credits: 30 (Step 5.2)
+  { tab: "credits", label: "Credits", anyOf: ["credits.read"], order: 30 },
   { tab: "costs", label: "Costs", anyOf: ["costs.accounts"], order: 40 },
   { tab: "support", label: "Support", anyOf: ["support.read"], order: 50 },
   { tab: "exports", label: "Exports", anyOf: ["exports.manage"], order: 60 },

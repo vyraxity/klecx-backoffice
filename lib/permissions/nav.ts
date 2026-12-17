@@ -38,7 +38,8 @@ export type NavIconName =
   | "sliders"
   | "at-sign"
   | "user-x"
-  | "clock";
+  | "clock"
+  | "coins";
 
 export type NavItem = {
   href: string;
@@ -130,6 +131,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "Billing",
     anyOf: ["billing.read"],
     icon: "credit-card",
+  },
+  // Step 5.2.
+  {
+    href: "/billing/adjustments",
+    label: "Adjustments",
+    group: "Billing",
+    anyOf: ["credits.read"],
+    icon: "coins",
   },
   // Costs: Steps 3.3 (Summary, Explorer, Plans, Top accounts) and 3.4.
   {
