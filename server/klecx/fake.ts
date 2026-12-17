@@ -162,6 +162,8 @@ type FakeState = {
   memberLimitGraces: Map<string, FakeMemberLimitGrace>;
   /** Step 5.1: subscriptions, by our subscription id. */
   subscriptions: Map<string, FakeSubscription>;
+  /** Step 5.5: billing drifts, by id. */
+  billingDrifts: Map<string, FakeBillingDrift>;
 };
 
 /** Step 4.6: a collaborator-limit grace period in the fake. */
@@ -206,6 +208,35 @@ export type FakeSubscription = {
     paidAt: string | null;
   };
   refundApprovals: KlecxRefundApproval[];
+};
+
+/** Step 5.5: a billing drift as Klecx stores it (`billing_drifts`). */
+export type FakeBillingDrift = {
+  id: string;
+  subscriptionId: string;
+  userId: string;
+  providerSubscriptionId: string;
+  reasons: string[];
+  local: {
+    status: string;
+    plan: string;
+    interval: "month" | "year";
+    cancelAtPeriodEnd: boolean;
+    currentPeriodEnd: string | null;
+  };
+  /** What Creem says (null status = Creem has no such subscription). */
+  provider: {
+    status: string | null;
+    plan: string | null;
+    interval: "month" | "year" | null;
+    currentPeriodEnd: string | null;
+  };
+  detectedAt: string;
+  lastSeenAt: string;
+  resolvedAt: string | null;
+  resolution: "cleared" | "resynced" | "dismissed" | null;
+  resolvedByAdminId: string | null;
+  resolveReason: string | null;
 };
 
 /** Step 4.5: a support ticket as Klecx stores it (the detail's own fields). */
@@ -287,6 +318,7 @@ function freshState(): FakeState {
       demoMemberLimitGraces().map((g) => [g.ownerId, g])
     ),
     subscriptions: new Map(demoSubscriptions().map((x) => [x.id, x])),
+    billingDrifts: new Map(demoBillingDrifts().map((d) => [d.id, d])),
     exports: new Map([[DEMO_USER_ID, demoExports()]]),
     deletionErrors: new Map(),
     blockedDomains: new Map([
@@ -552,6 +584,80 @@ function demoDisputedUser(): FakeUser {
     },
     audit: [],
     sessions: [],
+  };
+}
+
+/** Step 5.5: the demo subscription's renewal webhook was missed (Creem's period is a month later). */
+function demoBillingDrifts(): FakeBillingDrift[] {
+  const at = (days: number) =>
+    new Date(Date.now() - days * 86_400_000).toISOString();
+  return [
+    {
+      id: "drift_demo",
+      subscriptionId: "subr_demo",
+      userId: DEMO_USER_ID,
+      providerSubscriptionId: "sub_demo_123",
+      reasons: ["period_end"],
+      local: {
+        status: "ACTIVE",
+        plan: "STANDARD",
+        interval: "month",
+        cancelAtPeriodEnd: false,
+        currentPeriodEnd: at(-20),
+      },
+      provider: {
+        status: "active",
+        plan: "STANDARD",
+        interval: "month",
+        currentPeriodEnd: at(-50),
+      },
+      detectedAt: at(1),
+      lastSeenAt: at(0),
+      resolvedAt: null,
+      resolution: null,
+      resolvedByAdminId: null,
+      resolveReason: null,
+    },
+  ];
+}
+
+/** Klecx's mapping of Creem's status to ours (`server/billing/drift.ts` there). */
+const FAKE_PROVIDER_TO_LOCAL: Record<string, string> = {
+  active: "ACTIVE",
+  scheduled_cancel: "ACTIVE",
+  trialing: "TRIALING",
+  past_due: "PAST_DUE",
+  unpaid: "PAST_DUE",
+  paused: "PAUSED",
+  canceled: "CANCELED",
+  expired: "EXPIRED",
+};
+
+function fakeDriftCurrent(x: FakeSubscription | undefined) {
+  return x
+    ? {
+        status: x.status,
+        plan: x.plan,
+        interval: x.interval,
+        cancelAtPeriodEnd: x.cancelAtPeriodEnd,
+        currentPeriodEnd: x.currentPeriodEnd,
+        lastEventAt: x.lastEventAt,
+      }
+    : null;
+}
+
+function fakeDriftView(d: FakeBillingDrift) {
+  const x = state.subscriptions.get(d.subscriptionId);
+  return {
+    ...d,
+    current: fakeDriftCurrent(x),
+    actions: {
+      resync:
+        d.resolvedAt === null &&
+        x !== undefined &&
+        x.providerSubscriptionId === d.providerSubscriptionId,
+      dismiss: d.resolvedAt === null,
+    },
   };
 }
 
@@ -2094,6 +2200,121 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
     });
   },
 
+  // ── Step 5.5: billing drifts ────────────────────────────────────────────
+  "GET /api/v1/admin/billing-drifts": ({ query }) => {
+    const resolved = query.get("state") === "resolved";
+    const limit = Math.min(
+      Math.max(Number(query.get("limit") ?? 50) || 50, 1),
+      100
+    );
+    const cursor = query.get("cursor");
+    const all = [...state.billingDrifts.values()]
+      .filter((d) => (d.resolvedAt !== null) === resolved)
+      .sort((a, b) =>
+        (resolved ? b.resolvedAt! : b.detectedAt).localeCompare(
+          resolved ? a.resolvedAt! : a.detectedAt
+        )
+      );
+    let start = 0;
+    if (cursor) {
+      const i = all.findIndex((d) => d.id === cursor);
+      if (i < 0) return fail(400, "invalid_cursor", "Unknown cursor");
+      start = i + 1;
+    }
+    const page = all.slice(start, start + limit);
+    const drifts = [...state.billingDrifts.values()];
+    return ok({
+      items: page.map(fakeDriftView),
+      nextCursor: start + limit < all.length ? page[page.length - 1]!.id : null,
+      counts: {
+        open: drifts.filter((d) => d.resolvedAt === null).length,
+        resolved: drifts.filter((d) => d.resolvedAt !== null).length,
+      },
+    });
+  },
+
+  "POST /api/v1/admin/billing-drifts/:id/resync": ({ params, claims }) => {
+    const d = state.billingDrifts.get(params.id!);
+    if (!d) return fail(404, "not_found", "Billing drift not found");
+    if (!claims.reason)
+      return fail(400, "reason_required", "A reason is required");
+    if (d.resolvedAt)
+      return fail(409, "drift_resolved", "This drift is already resolved");
+    const x = state.subscriptions.get(d.subscriptionId);
+    if (!x) return fail(404, "not_found", "Subscription not found");
+    if (x.providerSubscriptionId !== d.providerSubscriptionId)
+      return fail(
+        409,
+        "subscription_replaced",
+        "The person's subscription changed since this drift was found"
+      );
+    if (d.provider.status === null)
+      return fail(
+        409,
+        "missing_at_provider",
+        "The billing provider has no such subscription"
+      );
+    const before = fakeDriftCurrent(x)!;
+    const status = FAKE_PROVIDER_TO_LOCAL[d.provider.status];
+    if (!status)
+      return fail(
+        409,
+        "unknown_provider_status",
+        "The provider's status can't be applied"
+      );
+    // As Klecx's state machine: DISPUTED stays; no credits change.
+    if (x.status !== "DISPUTED") x.status = status;
+    if (d.provider.status === "scheduled_cancel") x.cancelAtPeriodEnd = true;
+    if (d.provider.status === "active") x.cancelAtPeriodEnd = false;
+    if (d.provider.currentPeriodEnd)
+      x.currentPeriodEnd = d.provider.currentPeriodEnd;
+    if (d.provider.plan) x.plan = d.provider.plan;
+    if (d.provider.interval) x.interval = d.provider.interval;
+    const now = new Date().toISOString();
+    x.lastEventAt = now;
+    x.updatedAt = now;
+    syncSubscriptionToUser(x);
+    d.resolvedAt = now;
+    d.resolution = "resynced";
+    d.resolvedByAdminId = claims.sub;
+    d.resolveReason = claims.reason;
+    const u = state.users.get(x.userId);
+    if (u) fakeAudit(u, "ADMIN_RESYNC_BILLING_DRIFT", claims);
+    return ok({
+      driftId: d.id,
+      resolved: true,
+      remainingReasons: [],
+      event:
+        d.provider.status === "past_due" || d.provider.status === "unpaid"
+          ? "subscription.past_due"
+          : ["paused", "canceled", "expired"].includes(d.provider.status)
+            ? `subscription.${d.provider.status}`
+            : "subscription.update",
+      applied: true,
+      before,
+      after: fakeDriftCurrent(x),
+    });
+  },
+
+  "POST /api/v1/admin/billing-drifts/:id/dismiss": ({ params, body, claims }) => {
+    const d = state.billingDrifts.get(params.id!);
+    if (!d) return fail(404, "not_found", "Billing drift not found");
+    const parsed = z
+      .object({ reason: z.string().trim().min(3).max(500) })
+      .strict()
+      .safeParse(body);
+    if (!parsed.success) return fail(422, "validation_error", "Invalid body");
+    if (d.resolvedAt)
+      return fail(409, "drift_resolved", "This drift is already resolved");
+    d.resolvedAt = new Date().toISOString();
+    d.resolution = "dismissed";
+    d.resolvedByAdminId = claims.sub;
+    d.resolveReason = parsed.data.reason;
+    const u = state.users.get(d.userId);
+    if (u) fakeAudit(u, "ADMIN_DISMISS_BILLING_DRIFT", claims);
+    return ok({ driftId: d.id, resolution: "dismissed" });
+  },
+
   "POST /api/v1/admin/refund-approvals": ({ body, claims }) => {
     const parsed = z
       .object({
@@ -2413,6 +2634,42 @@ export const fakeKlecx = {
     state.subscriptions.set(id, x);
     syncSubscriptionToUser(x);
     return id;
+  },
+  /** Step 5.5: seed a billing drift (tests); missing fields copy the subscription. */
+  addBillingDrift(
+    input: Partial<FakeBillingDrift> & {
+      subscriptionId: string;
+      reasons: string[];
+      provider: FakeBillingDrift["provider"];
+    }
+  ): string {
+    const x = state.subscriptions.get(input.subscriptionId);
+    const now = new Date().toISOString();
+    const d: FakeBillingDrift = {
+      id: `drift_${randomUUID().slice(0, 12)}`,
+      userId: x?.userId ?? DEMO_USER_ID,
+      providerSubscriptionId: x?.providerSubscriptionId ?? "sub_unknown",
+      local: {
+        status: x?.status ?? "ACTIVE",
+        plan: x?.plan ?? "STANDARD",
+        interval: x?.interval ?? "month",
+        cancelAtPeriodEnd: x?.cancelAtPeriodEnd ?? false,
+        currentPeriodEnd: x?.currentPeriodEnd ?? null,
+      },
+      detectedAt: now,
+      lastSeenAt: now,
+      resolvedAt: null,
+      resolution: null,
+      resolvedByAdminId: null,
+      resolveReason: null,
+      ...input,
+    };
+    state.billingDrifts.set(d.id, d);
+    return d.id;
+  },
+  /** Step 5.5: a billing drift as the fake holds it (tests). */
+  billingDrift(id: string): FakeBillingDrift | undefined {
+    return state.billingDrifts.get(id);
   },
   /** Step 5.1: a subscription as the fake holds it (tests). */
   subscription(id: string): FakeSubscription | undefined {

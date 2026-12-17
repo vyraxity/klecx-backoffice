@@ -40,7 +40,8 @@ export type NavIconName =
   | "user-x"
   | "clock"
   | "coins"
-  | "ban";
+  | "ban"
+  | "refresh-cw";
 
 export type NavItem = {
   href: string;
@@ -141,6 +142,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "Billing",
     anyOf: ["billing.read"],
     icon: "credit-card",
+  },
+  // Step 5.5.
+  {
+    href: "/billing/drift",
+    label: "Drift",
+    group: "Billing",
+    anyOf: ["billing.read"],
+    icon: "refresh-cw",
   },
   // Step 5.2.
   {

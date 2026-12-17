@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "vyraxity/klecx dev with step/bo-4-7-blocked-domains (ADMIN_ROUTES, 2026-12-17; includes Steps 3.2, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 5.1, 5.2 and 6.1)",
+  "recordedFrom": "vyraxity/klecx dev with step/bo-5-5-billing-drift (ADMIN_ROUTES, 2026-12-17; includes Steps 3.2, 4.1, 4.2, 4.3, 4.4, 4.5, 4.6, 4.7, 5.1, 5.2, 5.5 and 6.1)",
   "meta": {
     "environment": "klecx-local",
     "version": null,
@@ -227,6 +227,21 @@
       {
         "method": "POST",
         "path": "/api/v1/admin/subscriptions/:id/clear-dispute",
+        "permission": "billing.manage"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/billing-drifts",
+        "permission": "billing.read"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/billing-drifts/:id/resync",
+        "permission": "billing.manage"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/billing-drifts/:id/dismiss",
         "permission": "billing.manage"
       },
       {

@@ -276,6 +276,22 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     path: "/api/v1/admin/refund-approvals",
     permission: "billing.manage",
   },
+  // Step 5.5 — subscriptions out of step with Creem.
+  {
+    method: "GET",
+    path: "/api/v1/admin/billing-drifts",
+    permission: "billing.read",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/billing-drifts/:id/resync",
+    permission: "billing.manage",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/billing-drifts/:id/dismiss",
+    permission: "billing.manage",
+  },
   // Step 4.7 — blocked sign-up email domains.
   {
     method: "GET",
