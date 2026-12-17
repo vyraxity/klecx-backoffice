@@ -222,6 +222,7 @@ describe("navigation", () => {
       "People",
       "Reserved usernames",
       "Deletions",
+      "Blocked domains",
       "Inbox",
       "Summary",
       "Explorer",

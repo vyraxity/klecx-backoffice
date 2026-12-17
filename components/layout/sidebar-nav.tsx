@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import {
   Activity,
   AtSign,
+  Ban,
   UserX,
   BarChart3,
   CheckCircle2,
@@ -47,6 +48,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   "toggle-left": ToggleLeft,
   "at-sign": AtSign,
   "user-x": UserX,
+  ban: Ban,
 };
 
 export function isNavItemActive(

@@ -49,6 +49,8 @@ import {
   type TicketStatus,
 } from "@/lib/schemas/klecx/support";
 import type { KlecxDataExport } from "@/lib/schemas/klecx/deletions";
+import type { KlecxBlockedDomain } from "@/lib/schemas/klecx/blocked-domains";
+import { normalizeBlockedDomain } from "@/lib/people/blocked-domains";
 
 /**
  * An in-process fake of Klecx's admin API (Step 2.2), for tests and local
@@ -140,6 +142,8 @@ type FakeState = {
   deletionErrors: Map<string, { code: string; at: string }>;
   /** Step 4.5: support tickets, by id. */
   tickets: Map<string, FakeTicket>;
+  /** Step 4.7: admin-blocked sign-up email domains, by normalized domain. */
+  blockedDomains: Map<string, KlecxBlockedDomain>;
 };
 
 /** Step 4.5: a support ticket as Klecx stores it (the detail's own fields). */
@@ -197,8 +201,28 @@ function freshState(): FakeState {
     tickets: new Map(demoTickets().map((t) => [t.id, t])),
     exports: new Map([[DEMO_USER_ID, demoExports()]]),
     deletionErrors: new Map(),
+    blockedDomains: new Map([
+      [
+        "spam-demo.invalid",
+        {
+          domain: "spam-demo.invalid",
+          reason: "Demo throwaway inbox domain",
+          addedByAdminId: null,
+          createdAt: new Date(Date.now() - 86_400_000).toISOString(),
+        },
+      ],
+    ]),
   };
 }
+
+/** Subset of Klecx's built-in `DISPOSABLE_EMAIL_DOMAINS` for tests and local walkthroughs. */
+const FAKE_BUILT_IN_BLOCKED_DOMAINS = [
+  "10minutemail.com",
+  "guerrillamail.com",
+  "mailinator.com",
+  "tempmail.com",
+  "yopmail.com",
+] as const;
 
 /** A grey placeholder image (the fake can't sign Cloudinary links; `data:` is allowed by the CSP). */
 const FAKE_SCREENSHOT =
@@ -1224,6 +1248,87 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
     return ok(
       state.costOverrides.userCosts ?? buildFakeUserCosts(params.id!, range)
     );
+  },
+
+  // Step 4.7 — blocked sign-up email domains.
+  "GET /api/v1/admin/blocked-domains": () => {
+    const items = Array.from(state.blockedDomains.values()).sort((a, b) =>
+      b.createdAt.localeCompare(a.createdAt)
+    );
+    return ok({ items, builtIn: [...FAKE_BUILT_IN_BLOCKED_DOMAINS] });
+  },
+
+  "POST /api/v1/admin/blocked-domains": ({ body, claims }) => {
+    const parsed = z
+      .object({
+        domain: z.string().trim().min(1).max(255),
+        reason: z.string().trim().min(3).max(500),
+      })
+      .strict()
+      .safeParse(body);
+    if (!parsed.success) {
+      return fail(400, "validation_error", "Invalid domain or reason");
+    }
+    const domain = normalizeBlockedDomain(parsed.data.domain);
+    if (!domain) {
+      return fail(
+        400,
+        "invalid_domain",
+        "Enter a valid domain name (for example example.com)"
+      );
+    }
+    if ((FAKE_BUILT_IN_BLOCKED_DOMAINS as readonly string[]).includes(domain)) {
+      return fail(
+        409,
+        "domain_already_built_in",
+        "This domain is already on the built-in blocked list"
+      );
+    }
+    if (state.blockedDomains.has(domain)) {
+      return fail(
+        409,
+        "domain_already_blocked",
+        "This domain is already blocked"
+      );
+    }
+    const item: KlecxBlockedDomain = {
+      domain,
+      reason: parsed.data.reason,
+      addedByAdminId: claims.sub,
+      createdAt: new Date().toISOString(),
+    };
+    state.blockedDomains.set(domain, item);
+    return ok(item);
+  },
+
+  "DELETE /api/v1/admin/blocked-domains": ({ body }) => {
+    const parsed = z
+      .object({ domain: z.string().trim().min(1).max(255) })
+      .strict()
+      .safeParse(body);
+    if (!parsed.success) {
+      return fail(400, "validation_error", "Invalid domain");
+    }
+    const domain = normalizeBlockedDomain(parsed.data.domain);
+    if (!domain) return fail(400, "invalid_domain", "Enter a valid domain name");
+    if (!state.blockedDomains.has(domain)) {
+      if (
+        (FAKE_BUILT_IN_BLOCKED_DOMAINS as readonly string[]).includes(domain)
+      ) {
+        return fail(
+          409,
+          "domain_built_in",
+          "Built-in blocked domains can't be removed here"
+        );
+      }
+      return fail(
+        404,
+        "domain_not_found",
+        "This domain isn't on the blocked list"
+      );
+    }
+    state.blockedDomains.delete(domain);
+    return ok({ ok: true as const, domain });
   },
 };
 

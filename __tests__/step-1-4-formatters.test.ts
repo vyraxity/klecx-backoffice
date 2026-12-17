@@ -132,6 +132,7 @@ describe("permission-filtered navigation", () => {
           "/people",
           "/people/reserved-usernames",
           "/people/deletions",
+          "/people/blocked-domains",
           "/support",
           "/operations/features",
           "/approvals",
@@ -146,6 +147,10 @@ describe("permission-filtered navigation", () => {
           ...(people ? ["/people", "/people/reserved-usernames"] : []),
           // Step 4.4: People → Deletions needs users.deletion.
           ...(perms.includes("users.deletion") ? ["/people/deletions"] : []),
+          // Step 4.7: People → Blocked domains needs signups.manage.
+          ...(perms.includes("signups.manage")
+            ? ["/people/blocked-domains"]
+            : []),
           ...(role.permissions.includes("support.read") ? ["/support"] : []),
           ...(features ? ["/operations/features"] : []),
           "/approvals",
