@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "vyraxity/klecx dev with step/bo-5-3-billing-events and step/bo-5-5-billing-drift (ADMIN_ROUTES, 2026-12-17; includes Steps 3.2, 4.1–4.7, 5.1, 5.2, 5.3, 5.5 and 6.1)",
+  "recordedFrom": "vyraxity/klecx dev with step/bo-5-3-billing-events and step/bo-5-5-billing-drift (ADMIN_ROUTES, 2026-12-17; includes Steps 3.2, 4.1–4.7, 5.1–5.5 and 6.1)",
   "meta": {
     "environment": "klecx-local",
     "version": null,
@@ -228,6 +228,11 @@
         "method": "POST",
         "path": "/api/v1/admin/subscriptions/:id/clear-dispute",
         "permission": "billing.manage"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/subscriptions/:id/dispute-evidence",
+        "permission": "billing.read"
       },
       {
         "method": "GET",

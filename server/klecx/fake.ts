@@ -2221,6 +2221,191 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
     });
   },
 
+  // ── Step 5.4: dispute evidence pack ─────────────────────────────────────
+  "GET /api/v1/admin/subscriptions/:id/dispute-evidence": ({
+    params,
+    query,
+    claims,
+  }) => {
+    const x = state.subscriptions.get(params.id!);
+    if (!x) return fail(404, "not_found", "Subscription not found");
+    const u = state.users.get(x.userId);
+    if (!u) return fail(404, "not_found", "User not found");
+    const paymentId = query.get("paymentId")?.trim() || null;
+    const defaultTxId = `tx_demo_${x.id}`;
+    if (paymentId && paymentId !== defaultTxId && paymentId !== `pay_${x.id}`) {
+      return fail(404, "not_found", "Payment not found");
+    }
+    const now = new Date().toISOString();
+    const hasPii = claims.perms.includes("users.pii");
+    const includeIps =
+      claims.ipSubject === x.userId &&
+      typeof claims.approvalId === "string" &&
+      claims.approvalId.length > 0 &&
+      claims.perms.includes("users.ip.request");
+    const periodStart = x.currentPeriodStart ?? x.createdAt;
+    const periodEnd = x.currentPeriodEnd ?? now;
+    const planCredits =
+      FAKE_PLANS.find((p) => p.key === x.plan)?.credits ?? 800;
+    fakeAudit(u, "ADMIN_EXPORTED_DISPUTE_EVIDENCE", claims);
+    return ok({
+      generatedAt: now,
+      subscription: {
+        id: x.id,
+        userId: x.userId,
+        plan: x.plan,
+        interval: x.interval,
+        status: x.status,
+        currentPeriodStart: x.currentPeriodStart,
+        currentPeriodEnd: x.currentPeriodEnd,
+        cancelAtPeriodEnd: x.cancelAtPeriodEnd,
+        providerCustomerId: x.providerCustomerId,
+        providerSubscriptionId: x.providerSubscriptionId,
+        createdAt: x.createdAt,
+        updatedAt: x.updatedAt,
+      },
+      account: {
+        userId: x.userId,
+        email: hasPii
+          ? u.detail.profile.email
+          : maskEmail(u.detail.profile.email),
+        emailMasked: !hasPii,
+        emailVerified: u.detail.account.emailVerified,
+        createdAt: u.detail.createdAt,
+        deletedAt: u.detail.state.deletedAt,
+        suspendedAt: u.detail.state.suspendedAt,
+      },
+      terms: {
+        version: "2026-11-24",
+        consentVersionCurrent: "2026-11-21",
+        refundPolicyPath: "/terms#subscriptions",
+      },
+      payment: {
+        paymentId: paymentId ?? `pay_${x.id}`,
+        transactionId: defaultTxId,
+        paidAt: x.refund.paidAt ?? periodStart,
+        creditsGranted: planCredits,
+        periodStart,
+        periodEnd,
+      },
+      refundEligibility: x.refund,
+      billingEvents: [
+        {
+          id: `be_paid_${x.id}`,
+          provider: "creem",
+          providerEventId: `evt_paid_${x.id}`,
+          type: "subscription.paid",
+          status: "PROCESSED",
+          error: null,
+          receivedAt: x.refund.paidAt ?? periodStart,
+          processedAt: x.refund.paidAt ?? periodStart,
+          transactionId: defaultTxId,
+          subscriptionId: x.providerSubscriptionId,
+          customerId: x.providerCustomerId,
+          refundId: null,
+          disputeId: null,
+          grossPaymentCents: 1500,
+          taxCents: 0,
+          refundExTaxCents: 0,
+          disputeExTaxCents: 0,
+        },
+        ...(x.disputedAt
+          ? [
+              {
+                id: `be_disp_${x.id}`,
+                provider: "creem",
+                providerEventId: `evt_disp_${x.id}`,
+                type: "dispute.created",
+                status: "PROCESSED",
+                error: null,
+                receivedAt: x.disputedAt,
+                processedAt: x.disputedAt,
+                transactionId: defaultTxId,
+                subscriptionId: x.providerSubscriptionId,
+                customerId: x.providerCustomerId,
+                refundId: null,
+                disputeId: `disp_${x.id}`,
+                grossPaymentCents: 0,
+                taxCents: 0,
+                refundExTaxCents: 0,
+                disputeExTaxCents: 1500,
+              },
+            ]
+          : []),
+      ],
+      consents: [
+        {
+          id: `bc_${x.id}`,
+          kind: "checkout",
+          plan: x.plan,
+          interval: x.interval,
+          version: "2026-11-21",
+          checkoutId: `chk_${x.id}`,
+          createdAt: x.createdAt,
+        },
+      ],
+      creditLedger: [
+        {
+          id: `cl_grant_${x.id}`,
+          type: "GRANT",
+          planDelta: planCredits,
+          topupDelta: 0,
+          planAfter: planCredits,
+          topupAfter: 0,
+          generationId: null,
+          reason: "subscription.paid",
+          estimated: false,
+          createdAt: x.refund.paidAt ?? periodStart,
+        },
+        {
+          id: `cl_use_${x.id}`,
+          type: "SETTLE",
+          planDelta: -120,
+          topupDelta: 0,
+          planAfter: Math.max(0, planCredits - 120),
+          topupAfter: 0,
+          generationId: `gen_demo_${x.id}`,
+          reason: "generation",
+          estimated: false,
+          createdAt: x.updatedAt,
+        },
+      ],
+      creditLedgerTruncated: false,
+      usage: {
+        totalCalls: 3,
+        totalCreditsCharged: 120,
+        byKind: [{ kind: "TEXT", calls: 3, creditsCharged: 120 }],
+        byDay: [
+          {
+            day: periodStart.slice(0, 10),
+            calls: 3,
+            creditsCharged: 120,
+          },
+        ],
+        activityCounts: [
+          {
+            action: "workspace.created",
+            count: 2,
+            firstAt: periodStart,
+            lastAt: x.updatedAt,
+          },
+        ],
+      },
+      ipsIncluded: includeIps,
+      ipRevealApprovalId: includeIps ? (claims.approvalId ?? null) : null,
+      signIns: u.sessions.map((s) => ({
+        createdAt: s.createdAt,
+        lastActiveAt: s.lastActiveAt,
+        expiresAt: s.expiresAt,
+        active: s.active,
+        deviceLabel: s.deviceLabel,
+        country: s.country,
+        client: s.client,
+        ipAddress: includeIps ? s.ipAddress : null,
+      })),
+    });
+  },
+
   // ── Step 5.5: billing drifts ────────────────────────────────────────────
   "GET /api/v1/admin/billing-drifts": ({ query }) => {
     const resolved = query.get("state") === "resolved";
