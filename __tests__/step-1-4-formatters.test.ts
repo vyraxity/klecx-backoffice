@@ -146,6 +146,7 @@ describe("permission-filtered navigation", () => {
           "/billing/drift",
           "/billing/adjustments",
           "/operations/features",
+          "/operations/jobs",
           "/approvals",
           "/admins",
           "/roles",
@@ -168,6 +169,8 @@ describe("permission-filtered navigation", () => {
           ...(perms.includes("billing.read") ? ["/billing/events", "/billing/disputes", "/billing/drift"] : []),
           ...(perms.includes("credits.read") ? ["/billing/adjustments"] : []),
           ...(features ? ["/operations/features"] : []),
+          // Step 6.4: Operations → Jobs needs jobs.read.
+          ...(perms.includes("jobs.read") ? ["/operations/jobs"] : []),
           "/approvals",
         ]);
       }

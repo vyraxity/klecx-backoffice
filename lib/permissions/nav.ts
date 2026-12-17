@@ -43,7 +43,8 @@ export type NavIconName =
   | "ban"
   | "inbox"
   | "refresh-cw"
-  | "target";
+  | "target"
+  | "timer";
 
 export type NavItem = {
   href: string;
@@ -229,6 +230,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: "sliders",
   },
   FEATURE_SWITCHES_NAV_ITEM,
+  // Step 6.4: Klecx's background jobs.
+  {
+    href: "/operations/jobs",
+    label: "Jobs",
+    group: "Operations",
+    anyOf: ["jobs.read"],
+    icon: "timer",
+  },
   {
     href: "/approvals",
     label: "Approvals",
