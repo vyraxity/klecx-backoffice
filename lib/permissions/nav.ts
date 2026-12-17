@@ -42,7 +42,8 @@ export type NavIconName =
   | "coins"
   | "ban"
   | "inbox"
-  | "refresh-cw";
+  | "refresh-cw"
+  | "target";
 
 export type NavItem = {
   href: string;
@@ -211,6 +212,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "Costs",
     anyOf: ["costs.manage"],
     icon: "receipt",
+  },
+  // Step 3.5.
+  {
+    href: "/costs/budgets",
+    label: "Budgets",
+    group: "Costs",
+    anyOf: ["costs.manage"],
+    icon: "target",
   },
   {
     href: "/costs/settings",

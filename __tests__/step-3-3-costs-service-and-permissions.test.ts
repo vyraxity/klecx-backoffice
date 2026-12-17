@@ -249,6 +249,7 @@ describe("permission enforcement for cost services and CSV export", () => {
       "/costs/top-accounts",
       "/costs/pnl",
       "/costs/vendors",
+      "/costs/budgets",
       "/costs/settings",
     ];
     expect(costLinks("finance")).toEqual(all);

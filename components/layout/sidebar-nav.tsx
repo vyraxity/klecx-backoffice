@@ -23,6 +23,7 @@ import {
   ScrollText,
   SlidersHorizontal,
   Shield,
+  Target,
   ToggleLeft,
   Trophy,
   Users,
@@ -57,6 +58,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   clock: Clock,
   ban: Ban,
   "refresh-cw": RefreshCw,
+  target: Target,
 };
 
 export function isNavItemActive(

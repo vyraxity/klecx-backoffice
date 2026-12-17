@@ -235,6 +235,7 @@ describe("navigation", () => {
       "Top accounts",
       "Monthly P&L",
       "Vendors & invoices",
+      "Budgets",
       "Cost settings",
       "Feature switches",
       "Approvals",

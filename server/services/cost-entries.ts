@@ -1,8 +1,15 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { db } from "@/server/db/client";
 import { audit } from "@/server/audit";
 import { authorize, Refused, type Actor } from "@/server/authz/permissions";
-import { isMonth } from "@/lib/costs/months";
+import {
+  KlecxError,
+  klecxFor,
+  type KlecxErrorView,
+} from "@/server/klecx/client";
+import { klecxAiBudgetSchema } from "@/lib/schemas/klecx/monitoring";
+import { isMonth, monthOf } from "@/lib/costs/months";
 import {
   CURRENCY_RE,
   parseOriginalAmount,
@@ -418,7 +425,17 @@ export function budgetIn(
   );
 }
 
-/** A vendor's monthly budget from `effectiveFrom` on; an empty amount removes it from that month. */
+export type SetVendorBudgetResult = {
+  klecxSync: "not_applicable" | "synced" | "failed";
+  klecxError?: KlecxErrorView;
+};
+
+/**
+ * A vendor's monthly budget from `effectiveFrom` on; an empty amount removes
+ * it from that month. When `vendor === "ai_provider"`, the active budget for
+ * the current UTC month is also pushed to Klecx (`PUT /api/v1/admin/costs/budget`)
+ * so `budget_exceeded` alerts stay up to date.
+ */
 export async function setVendorBudget(
   actor: Actor,
   input: {
@@ -426,8 +443,9 @@ export async function setVendorBudget(
     effectiveFrom: string;
     amountUsd: string;
     reason: string;
+    now?: Date;
   }
-): Promise<void> {
+): Promise<SetVendorBudgetResult> {
   await authorize(actor, "costs.manage", {
     action: "vendor_budget.updated",
     targetType: "vendor",
@@ -479,4 +497,38 @@ export async function setVendorBudget(
       tx
     );
   });
+
+  if (input.vendor !== "ai_provider") {
+    return { klecxSync: "not_applicable" };
+  }
+
+  const currentMonth = monthOf(input.now ?? new Date());
+  const allBudgets = await listBudgets();
+  const activeMicro = budgetIn(allBudgets, "ai_provider", currentMonth);
+  const payload = {
+    monthlyAiBudgetMicroUsd: activeMicro === null ? null : Number(activeMicro),
+  };
+
+  try {
+    const klecx = await klecxFor(actor);
+    await klecx.put("/api/v1/admin/costs/budget", payload, klecxAiBudgetSchema, {
+      idempotencyKey: `ai-budget-${randomUUID()}`,
+      reason: why ?? undefined,
+      audit: {
+        action: "cost_budget.synced_to_klecx",
+        targetType: "vendor",
+        targetId: "ai_provider",
+        metadata: {
+          month: currentMonth,
+          amountMicroUsd: payload.monthlyAiBudgetMicroUsd,
+        },
+      },
+    });
+    return { klecxSync: "synced" };
+  } catch (err) {
+    if (err instanceof KlecxError) {
+      return { klecxSync: "failed", klecxError: err.toView() };
+    }
+    throw err;
+  }
 }

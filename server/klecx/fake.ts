@@ -67,6 +67,13 @@ import {
   type FakeBillingEvent,
   type FakeCheckout,
 } from "@/server/klecx/fake-billing-events";
+import {
+  fakeAiBudget,
+  fakeMonitoringRoutes,
+  fakeMonitoringThresholds,
+  resetFakeMonitoring,
+  setFakeAiBudget,
+} from "@/server/klecx/fake-monitoring";
 
 /**
  * An in-process fake of Klecx's admin API (Step 2.2), for tests and local
@@ -993,6 +1000,8 @@ function fakeAudit(
 
 /** `"<METHOD> <pattern>"` → behaviour. */
 const FAKE_ROUTES: Record<string, FakeHandler> = {
+  // Step 3.5 — monitoring thresholds & AI budget (`server/klecx/fake-monitoring.ts`).
+  ...fakeMonitoringRoutes(),
   // Step 5.2 — credits (`server/klecx/fake-credits.ts`).
   ...fakeCreditRoutes({
     person: (id) => {
@@ -2716,6 +2725,7 @@ export const fakeKlecx = {
     state = freshState();
     resetFakeCredits(DEMO_USER_ID);
     resetFakeBillingEvents(DEMO_USER_ID);
+    resetFakeMonitoring();
   },
   /** Step 5.3: a stored billing event in the fake (defaults: an unmatched `subscription.paid`). */
   addBillingEvent(e: Partial<FakeBillingEvent> & { id: string }) {
@@ -2728,6 +2738,18 @@ export const fakeKlecx = {
   /** Step 5.3: a billing event as the fake has it now. */
   billingEvent(id: string) {
     return fakeBillingEvent(id);
+  },
+  /** Step 3.5: set the AI monthly budget stored in fake Klecx. */
+  setAiBudget(microUsd: number | null) {
+    setFakeAiBudget(microUsd);
+  },
+  /** Step 3.5: read the AI monthly budget stored in fake Klecx. */
+  aiBudget() {
+    return fakeAiBudget();
+  },
+  /** Step 3.5: read monitoring thresholds stored in fake Klecx. */
+  monitoringThresholds() {
+    return fakeMonitoringThresholds();
   },
   /** Step 5.2: a person's credit balance in the fake (creates their credit account). */
   setCredits(userId: string, plan: number, topup = 0) {

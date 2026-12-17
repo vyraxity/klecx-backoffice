@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "vyraxity/klecx dev with step/bo-5-3-billing-events and step/bo-5-5-billing-drift (ADMIN_ROUTES, 2026-12-17; includes Steps 3.2, 4.1–4.7, 5.1–5.5 and 6.1)",
+  "recordedFrom": "vyraxity/klecx dev with step/bo-3-5-cost-alerts (ADMIN_ROUTES, 2026-12-17; includes Steps 3.2, 3.5, 4.1–4.7, 5.1–5.5 and 6.1)",
   "meta": {
     "environment": "klecx-local",
     "version": null,
@@ -308,6 +308,26 @@
         "method": "POST",
         "path": "/api/v1/admin/monitoring/test-error",
         "permission": "alerts.manage"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/monitoring/thresholds",
+        "permission": "alerts.read"
+      },
+      {
+        "method": "PUT",
+        "path": "/api/v1/admin/monitoring/thresholds",
+        "permission": "alerts.manage"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/costs/budget",
+        "permission": "costs.read"
+      },
+      {
+        "method": "PUT",
+        "path": "/api/v1/admin/costs/budget",
+        "permission": "costs.manage"
       },
       {
         "method": "GET",

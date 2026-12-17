@@ -182,6 +182,27 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     path: "/api/v1/admin/monitoring/test-error",
     permission: "alerts.manage",
   },
+  // Step 3.5 — editable monitoring alert thresholds and AI monthly budget.
+  {
+    method: "GET",
+    path: "/api/v1/admin/monitoring/thresholds",
+    permission: "alerts.read",
+  },
+  {
+    method: "PUT",
+    path: "/api/v1/admin/monitoring/thresholds",
+    permission: "alerts.manage",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/costs/budget",
+    permission: "costs.read",
+  },
+  {
+    method: "PUT",
+    path: "/api/v1/admin/costs/budget",
+    permission: "costs.manage",
+  },
   // Costs: Step 3.4 (Monthly P&L, Vendors & invoices) and Step 3.3 (dashboards).
   {
     method: "GET",
