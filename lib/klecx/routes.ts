@@ -276,6 +276,27 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     path: "/api/v1/admin/refund-approvals",
     permission: "billing.manage",
   },
+  // Step 5.3 — billing events inbox, re-run, checkouts.
+  {
+    method: "GET",
+    path: "/api/v1/admin/billing-events",
+    permission: "billing.read",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/billing-events/:id",
+    permission: "billing.read",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/billing-events/:id/rerun",
+    permission: "billing.manage",
+  },
+  {
+    method: "GET",
+    path: "/api/v1/admin/users/:id/checkouts",
+    permission: "billing.read",
+  },
   // Step 4.7 — blocked sign-up email domains.
   {
     method: "GET",

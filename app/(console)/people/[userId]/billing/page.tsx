@@ -6,6 +6,7 @@ import { DateTime, EmptyState, KeyValue, StatusBadge } from "@/components/shared
 import { KlecxErrorBox } from "@/components/people/klecx-error";
 import { SubscriptionActionButton } from "@/components/billing/subscription-action-button";
 import { REFUND_RULE_LABELS, formatCents, intervalLabel, planLabel, subscriptionStatusView } from "@/lib/billing/labels";
+import { PersonCheckouts } from "@/components/billing/person-checkouts";
 import { loadActor } from "../load";
 
 export const metadata: Metadata = { title: "Person billing" };
@@ -18,7 +19,8 @@ const fmt = (n: number) => n.toLocaleString("en-US");
  * check against the policy, recorded refund approvals, and with
  * `billing.manage` the actions (cancel at period end / now, change plan with
  * a preview of the credits, clear a dispute, record a refund approval).
- * Step 5.3 adds this person's billing events and checkouts below.
+ * Step 5.3: this person's checkouts (with their events side by side) and
+ * billing events below, also when there is no subscription.
  */
 export default async function PersonBillingPage({ params }: { params: Promise<{ userId: string }> }) {
   const { access } = await requirePermission("billing.read");
@@ -191,6 +193,7 @@ export default async function PersonBillingPage({ params }: { params: Promise<{ 
           </section>
         </>
       )}
+      <PersonCheckouts actor={actor} userId={userId} manage={manage} linkPeople={access.permissions.has("users.read")} />
     </div>
   );
 }
