@@ -139,6 +139,7 @@ describe("permission-filtered navigation", () => {
           "/people/reserved-usernames",
           "/people/deletions",
           "/people/member-limit-graces",
+          "/people/blocked-domains",
           "/support",
           "/billing/disputes",
           "/billing/adjustments",
@@ -157,6 +158,10 @@ describe("permission-filtered navigation", () => {
           ...(perms.includes("users.deletion") ? ["/people/deletions"] : []),
           // Step 4.6: People → Over collaborator limit needs users.read.
           ...(people ? ["/people/member-limit-graces"] : []),
+          // Step 4.7: People → Blocked domains needs signups.manage.
+          ...(perms.includes("signups.manage")
+            ? ["/people/blocked-domains"]
+            : []),
           ...(role.permissions.includes("support.read") ? ["/support"] : []),
           ...(perms.includes("billing.read") ? ["/billing/disputes"] : []),
           ...(perms.includes("credits.read") ? ["/billing/adjustments"] : []),

@@ -223,6 +223,7 @@ describe("navigation", () => {
       "Reserved usernames",
       "Deletions",
       "Over collaborator limit",
+      "Blocked domains",
       "Inbox",
       "Disputes",
       "Adjustments",

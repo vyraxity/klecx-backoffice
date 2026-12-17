@@ -39,7 +39,8 @@ export type NavIconName =
   | "at-sign"
   | "user-x"
   | "clock"
-  | "coins";
+  | "coins"
+  | "ban";
 
 export type NavItem = {
   href: string;
@@ -90,6 +91,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
       "/people/reserved-usernames",
       "/people/deletions",
       "/people/member-limit-graces",
+      "/people/blocked-domains",
     ],
   },
   // Step 4.2.
@@ -115,6 +117,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: "People",
     anyOf: ["users.read"],
     icon: "clock",
+  },
+  // Step 4.7.
+  {
+    href: "/people/blocked-domains",
+    label: "Blocked domains",
+    group: "People",
+    anyOf: ["signups.manage"],
+    icon: "ban",
   },
   // Step 4.5.
   {

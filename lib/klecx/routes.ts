@@ -276,6 +276,22 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     path: "/api/v1/admin/refund-approvals",
     permission: "billing.manage",
   },
+  // Step 4.7 — blocked sign-up email domains.
+  {
+    method: "GET",
+    path: "/api/v1/admin/blocked-domains",
+    permission: "signups.manage",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/blocked-domains",
+    permission: "signups.manage",
+  },
+  {
+    method: "DELETE",
+    path: "/api/v1/admin/blocked-domains",
+    permission: "signups.manage",
+  },
 ];
 
 /** `/api/v1/admin/users/:id/suspend` → a RegExp matching one concrete path. */
