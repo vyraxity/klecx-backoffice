@@ -385,6 +385,17 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     path: "/api/v1/admin/blocked-domains",
     permission: "signups.manage",
   },
+  // Step 6.5 — read-aloud audio cache.
+  {
+    method: "GET",
+    path: "/api/v1/admin/speech-cache",
+    permission: "speech.manage",
+  },
+  {
+    method: "DELETE",
+    path: "/api/v1/admin/speech-cache/:key",
+    permission: "speech.manage",
+  },
 ];
 
 /** `/api/v1/admin/users/:id/suspend` → a RegExp matching one concrete path. */

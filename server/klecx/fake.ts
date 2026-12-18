@@ -75,6 +75,13 @@ import {
   setFakeAiBudget,
 } from "@/server/klecx/fake-monitoring";
 import {
+  addFakeSpeechCacheEntry,
+  fakeSpeechCacheEntry,
+  fakeSpeechCacheRoutes,
+  resetFakeSpeechCache,
+  type FakeSpeechCacheEntry,
+} from "@/server/klecx/fake-speech-cache";
+import {
   addFakeLimitHit,
   clearFakeLimitHits,
   fakeMetricsRoutes,
@@ -1022,6 +1029,8 @@ function fakeAudit(
 const FAKE_ROUTES: Record<string, FakeHandler> = {
   // Step 3.5 — monitoring thresholds & AI budget (`server/klecx/fake-monitoring.ts`).
   ...fakeMonitoringRoutes(),
+  // Step 6.5 — read-aloud audio cache (`server/klecx/fake-speech-cache.ts`).
+  ...fakeSpeechCacheRoutes(),
   // Step 6.2 — business metrics & per-person limit hits (`server/klecx/fake-metrics.ts`).
   ...fakeMetricsRoutes({
     person: (id) => {
@@ -2765,6 +2774,7 @@ export const fakeKlecx = {
     resetFakeMetrics(DEMO_USER_ID, DEMO_DISPUTED_USER_ID);
     resetFakeAlerts();
     resetFakeJobs();
+    resetFakeSpeechCache();
   },
   /** Step 6.2: seed or replace a plan-limit hit row in fake Klecx. */
   addLimitHit(
@@ -2799,6 +2809,14 @@ export const fakeKlecx = {
   /** Step 6.4: replace a job's history (newest first). */
   setJobRuns(job: string, runs: Parameters<typeof setFakeJobRuns>[1]) {
     setFakeJobRuns(job, runs);
+  },
+  /** Step 6.5: add or replace a read-aloud cache entry in the fake (never holds text). */
+  addSpeechCacheEntry(e: Partial<FakeSpeechCacheEntry> & { key: string }) {
+    return addFakeSpeechCacheEntry(e);
+  },
+  /** Step 6.5: inspect a read-aloud cache entry in the fake. */
+  speechCacheEntry(key: string) {
+    return fakeSpeechCacheEntry(key);
   },
   /** Step 5.3: a stored billing event in the fake (defaults: an unmatched `subscription.paid`). */
   addBillingEvent(e: Partial<FakeBillingEvent> & { id: string }) {

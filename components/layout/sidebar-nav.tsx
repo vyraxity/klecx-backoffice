@@ -28,6 +28,7 @@ import {
   Timer,
   Trophy,
   Users,
+  Volume2,
   type LucideIcon,
   Inbox,
   Bell,
@@ -62,6 +63,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   ban: Ban,
   "refresh-cw": RefreshCw,
   target: Target,
+  "volume-2": Volume2,
   bell: Bell,
 };
 

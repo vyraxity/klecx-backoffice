@@ -44,6 +44,7 @@ export type NavIconName =
   | "inbox"
   | "refresh-cw"
   | "target"
+  | "volume-2"
   | "bell"
   | "timer";
 
@@ -67,6 +68,15 @@ export const FEATURE_SWITCHES_NAV_ITEM: NavItem = {
   group: "Operations",
   anyOf: ["features.read"],
   icon: "toggle-left",
+};
+
+/** Operations → Read-aloud cache (Step 6.5, `app/(console)/operations/speech-cache`). */
+export const SPEECH_CACHE_NAV_ITEM: NavItem = {
+  href: "/operations/speech-cache",
+  label: "Read-aloud cache",
+  group: "Operations",
+  anyOf: ["speech.manage"],
+  icon: "volume-2",
 };
 
 /** Operations → Metrics (Step 6.2, `app/(console)/operations/metrics`). */
@@ -257,6 +267,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
     anyOf: ["jobs.read"],
     icon: "timer",
   },
+  // Step 6.5: the read-aloud audio cache.
+  SPEECH_CACHE_NAV_ITEM,
   {
     href: "/approvals",
     label: "Approvals",

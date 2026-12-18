@@ -114,11 +114,13 @@ describe("permission-filtered navigation", () => {
         role.permissions.includes("billing.read") ||
           role.permissions.includes("credits.read")
       );
-      // Operations → Feature switches (Step 6.1) needs features.read.
+      // Operations → Feature switches (Step 6.1, features.read) and Read-aloud cache (Step 6.5, speech.manage).
       const features = role.permissions.includes("features.read");
+      const speech = role.permissions.includes("speech.manage");
       // Operations also shows with Metrics (Step 6.2) or Alerts (Step 6.3).
       expect(groups.includes("Operations")).toBe(
         features ||
+          speech ||
           role.permissions.includes("metrics.read") ||
           role.permissions.includes("alerts.read")
       );
@@ -154,6 +156,7 @@ describe("permission-filtered navigation", () => {
           "/operations/metrics",
           "/operations/alerts",
           "/operations/jobs",
+          "/operations/speech-cache",
           "/approvals",
           "/admins",
           "/roles",
@@ -180,6 +183,7 @@ describe("permission-filtered navigation", () => {
           ...(perms.includes("alerts.read") ? ["/operations/alerts"] : []),
           // Step 6.4: Operations → Jobs needs jobs.read.
           ...(perms.includes("jobs.read") ? ["/operations/jobs"] : []),
+          ...(speech ? ["/operations/speech-cache"] : []),
           "/approvals",
         ]);
       }

@@ -1,0 +1,6 @@
+# Step 6.5: demo read-aloud cache keys (SHA-256 hex of nothing secret) in the fake Klecx and tests, not credentials.
+cdba193539baf54e6a4ed8e258e3ea1b64139484:__tests__/step-6-5-speech-cache-ui.test.tsx:generic-api-key:17
+cdba193539baf54e6a4ed8e258e3ea1b64139484:__tests__/step-6-5-speech-cache.test.ts:generic-api-key:142
+cdba193539baf54e6a4ed8e258e3ea1b64139484:server/klecx/fake-speech-cache.ts:generic-api-key:35
+cdba193539baf54e6a4ed8e258e3ea1b64139484:server/klecx/fake-speech-cache.ts:generic-api-key:45
+cdba193539baf54e6a4ed8e258e3ea1b64139484:server/klecx/fake-speech-cache.ts:generic-api-key:55
