@@ -43,7 +43,8 @@ export type NavIconName =
   | "ban"
   | "inbox"
   | "refresh-cw"
-  | "target";
+  | "target"
+  | "bell";
 
 export type NavItem = {
   href: string;
@@ -229,6 +230,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: "sliders",
   },
   FEATURE_SWITCHES_NAV_ITEM,
+  // Step 6.3.
+  {
+    href: "/operations/alerts",
+    label: "Alerts",
+    group: "Operations",
+    anyOf: ["alerts.read"],
+    icon: "bell",
+  },
   {
     href: "/approvals",
     label: "Approvals",

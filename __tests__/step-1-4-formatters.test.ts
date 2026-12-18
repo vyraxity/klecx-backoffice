@@ -146,6 +146,7 @@ describe("permission-filtered navigation", () => {
           "/billing/drift",
           "/billing/adjustments",
           "/operations/features",
+          "/operations/alerts",
           "/approvals",
           "/admins",
           "/roles",
@@ -168,6 +169,7 @@ describe("permission-filtered navigation", () => {
           ...(perms.includes("billing.read") ? ["/billing/events", "/billing/disputes", "/billing/drift"] : []),
           ...(perms.includes("credits.read") ? ["/billing/adjustments"] : []),
           ...(features ? ["/operations/features"] : []),
+          ...(perms.includes("alerts.read") ? ["/operations/alerts"] : []),
           "/approvals",
         ]);
       }

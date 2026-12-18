@@ -34,6 +34,8 @@ export type ConfirmDialogProps = {
   fieldsValid?: boolean;
   /** Shortest accepted reason (default 1 character). */
   reasonMinLength?: number;
+  /** The reason field's label (Step 6.3: an alert's acknowledgement note). */
+  reasonLabel?: string;
 };
 
 /**
@@ -57,6 +59,7 @@ export function ConfirmDialog({
   children,
   fieldsValid = true,
   reasonMinLength = 1,
+  reasonLabel,
 }: ConfirmDialogProps) {
   const [reason, setReason] = useState("");
   const [typed, setTyped] = useState("");
@@ -163,6 +166,7 @@ export function ConfirmDialog({
               value={reason}
               onChange={setReason}
               disabled={pending}
+              {...(reasonLabel ? { label: reasonLabel } : {})}
             />
           ) : null}
 

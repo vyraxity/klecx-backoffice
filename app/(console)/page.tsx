@@ -18,6 +18,7 @@ import {
 import { KpiCard } from "@/components/costs/kpi-card";
 import { SearchFreeTierCard } from "@/components/costs/search-free-tier-card";
 import { BillingAttentionCard } from "@/components/billing/billing-attention-card";
+import { OpenAlertsCard } from "@/components/alerts/open-alerts-card";
 import {
   Credits,
   ErrorState,
@@ -33,15 +34,16 @@ export const metadata: Metadata = { title: "Overview" };
  * Console Overview (guide Step 3.3).
  *
  * Every card is gated on its permission: cost & paying-account cards load only
- * when the staff member holds `costs.read`. Cards for alerts and
- * failed jobs arrive in Steps 6.3 and 6.4; billing events needing attention
- * (Step 5.3) show with `billing.read`.
+ * when the staff member holds `costs.read`. Open alerts (Step 6.3) show with
+ * `alerts.read`; the failed-jobs card arrives in Step 6.4; billing events
+ * needing attention (Step 5.3) show with `billing.read`.
  */
 export default async function HomePage() {
   const { admin, access } = await requirePermission(null);
   const canReadCosts = access.permissions.has("costs.read");
   const canManageConnection = access.permissions.has("settings.manage");
   const canReadBilling = access.permissions.has("billing.read");
+  const canReadAlerts = access.permissions.has("alerts.read");
 
   const [roleRows, costResult] = await Promise.all([
     db.adminRole.findMany({
@@ -284,6 +286,10 @@ export default async function HomePage() {
             }
           />
         )
+      ) : null}
+
+      {canReadAlerts ? (
+        <OpenAlertsCard actor={await actorFromSession(admin, await headers())} />
       ) : null}
 
       {canReadBilling ? (
