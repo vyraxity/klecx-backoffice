@@ -2,7 +2,7 @@
 
 Checked on **2026-12-18** against `dev` after Wave 7 (Steps 1.1–6.5), with Klecx `dev` at the same date. Klecx's side of the same review is the "Admin API (Backoffice Step 7.1)" section of Klecx's `docs/security-review.md`.
 
-**Re-check** before going live (Step 7.3), after Step 7.2 merges (item C1), and whenever a step adds a screen, a server action, a Klecx admin route or a new kind of token claim.
+**Re-check** before going live (Step 7.3), and whenever a step adds a screen, a server action, a Klecx admin route or a new kind of token claim.
 
 Status: **Pass** (in place and tested), **Gap** (open; who and when), **Check** (to verify after another step).
 
@@ -11,7 +11,6 @@ Status: **Pass** (in place and tested), **Gap** (open; who and when), **Check** 
 | # | Item | Who / when |
 |---|---|---|
 | G1 | **External review** of the token bridge and the credit/billing actions by someone who didn't write them (the same reviewer as Klecx's G2 if possible). Brief: `docs/external-review-brief.md`. | Owner, before Step 7.3 |
-| C1 | **Klecx's cookie admin path** (a Klecx `User.role = ADMIN` session on `/api/v1/admin/*`, outside production only) is removed by Step 7.2, built in parallel. After it merges: a request to any admin route without a token is 401 in every environment, `devCookieAdmin()` is gone, and the audit guard (A5) applies to every admin write (it skips the cookie path today). | Re-check after Step 7.2 |
 | G2 | **Production keys** (Step 7.3): a new Ed25519 pair for production, never the preview one; Klecx production `BACKOFFICE_AUDIENCE=klecx-production`; separate `BETTER_AUTH_SECRET`, `CRON_SECRET`, database and Upstash per environment. | Owner, Step 7.3 |
 | G3 | **Klecx metrics read raw rows.** `GET /api/v1/admin/metrics` (the Metrics page) loads every AI call of the range. Over a seeded year at ~300 calls a day, the 92-day range answers in ~0.5 s (under the 1 s target, after this step summed the ledger in the database). It grows with traffic: at roughly twice that volume, move it to Step 3.2's daily rollups. | Later, when traffic grows |
 | G4 | **Old secrets in Klecx's git history** (Klecx's G4, from Step 8.3): a full-history Gitleaks scan of Klecx finds only those 6 (quickbot-era RapidAPI key, two old `.env.example` values and their copy). The backoffice's history is clean. | Owner, before applying to Creem |
@@ -28,6 +27,7 @@ Status: **Pass** (in place and tested), **Gap** (open; who and when), **Check** 
 | Unknown `kid`, other issuer, bad signature → 401 `admin_token_invalid`; the cause only in Klecx's logs (never the token) | Pass | same test; Klecx `fail()` logs the failure kind only |
 | `perms` = the admin's permissions **at signing time** (read from the database on every request), so removing a role takes effect at once | Pass | `actorFromSession()` → `getAdminAccess()` per request |
 | Special claims are signed only where they apply: `ipSubject` + `approvalId` only for the sign-in IPs and dispute-evidence routes with an approved, unexpired reveal for that person by this admin; `credits` only for the adjust route | Pass | `checkIpReveal()` in `server/klecx/client.ts`; `step-4-1-people`, `step-5-4-dispute-evidence`, `step-5-2-credits` |
+| Admin routes accept only the token: Klecx's cookie admin path (a Klecx `User.role = ADMIN` session, outside production) is gone since Step 7.2 (`vyraxity/klecx#59`, merged 2026-12-18); a request without a token is 401 in every environment, the session is never read, and the audit guard (A5) applies to every admin write | Pass | Re-checked on Klecx `dev` at 9c5d99a (2026-12-18): `resolveAdmin()` in `server/http/route.ts` calls only `verifyAdminToken()`; no `devCookieAdmin` left; Klecx `step-bo-2-1-admin-api-auth` ("Backoffice Step 7.2 — no cookie path") and `step-bo-7-1-admin-audit` pass |
 | Permission checked twice: the backoffice refuses (audited) before sending; Klecx refuses again (403) | Pass | `step-2-2-klecx-client`; Klecx `step-bo-2-1-admin-api-auth` (every route without its permission → 403) |
 | Only listed routes can be called (`KLECX_ROUTES`), and the list matches Klecx's (contract test, also against preview's live `meta` in CI) | Pass | `klecx-contract.test.ts`, the `klecx-contract` CI job |
 | Writes carry an idempotency key; credit adjustments, extensions, blocked domains, job runs and cache deletes answer a retry with the first result | Pass | per-step tests in both apps |
