@@ -15,6 +15,11 @@ export function proxy(req: NextRequest) {
   const csp = buildCsp(nonce, { dev: process.env.NODE_ENV === "development" });
 
   const requestHeaders = new Headers(req.headers);
+  // Step 7.1: the request id is ours, never the browser's. It goes into the
+  // audit log, the logs and Klecx's audit rows, so a client mustn't choose it
+  // (or reuse an earlier one).
+  const requestId = crypto.randomUUID();
+  requestHeaders.set("x-request-id", requestId);
   if (!isApi) {
     requestHeaders.set("x-nonce", nonce);
     requestHeaders.set("Content-Security-Policy", csp);
@@ -22,6 +27,7 @@ export function proxy(req: NextRequest) {
 
   const res = NextResponse.next({ request: { headers: requestHeaders } });
   for (const [name, value] of Object.entries(SECURITY_HEADERS)) res.headers.set(name, value);
+  res.headers.set("x-request-id", requestId);
   // API answers are JSON, never HTML: the strictest policy, and never cached.
   res.headers.set("Content-Security-Policy", isApi ? "default-src 'none'; frame-ancestors 'none'" : csp);
   if (isApi) res.headers.set("Cache-Control", "no-store");
