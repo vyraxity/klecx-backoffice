@@ -5,6 +5,17 @@ updates:
     target-branch: "dev"
     schedule:
       interval: "weekly"
+    ignore:
+      # TypeScript 6.1+ / 7: typescript-eslint (through eslint-config-next) only
+      # supports TypeScript below 6.1, so lint fails. Remove this rule once its
+      # peer range allows the new version (checked 2026-12-18: 8.76.0, "<6.1.0").
+      - dependency-name: "typescript"
+        versions: [">=6.1.0"]
+      # @types/node follows the Node major the app runs on (.nvmrc, 22). Newer
+      # types would allow APIs that don't exist at runtime. Raise this together
+      # with .nvmrc and "engines".
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: "github-actions"
     directory: "/"
     target-branch: "dev"
