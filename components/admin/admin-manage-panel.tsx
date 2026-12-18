@@ -7,6 +7,7 @@ import {
   endAdminSessionsAction,
   offerOwnershipAction,
   renewInvitationAction,
+  resetAdminTwoFactorAction,
   resendInvitationAction,
   revokeInvitationAction,
   setAdminRolesAction,
@@ -25,6 +26,7 @@ type Props = {
     roleIds: string[];
     isAdminRole: boolean;
     invitationState: "pending" | "expired" | "none";
+    twoFactorEnabled: boolean;
   };
   roles: RoleOption[];
   canManage: boolean;
@@ -49,6 +51,15 @@ export function AdminManagePanel({
           explain={`Signs ${admin.label} out on every device. They can sign in again.`}
           button="End their sessions"
           action={(reason) => endAdminSessionsAction(admin.id, reason)}
+        />
+      ) : null}
+      {canManage && admin.status === "ACTIVE" && admin.twoFactorEnabled ? (
+        <ConfirmedAction
+          title="Reset two-factor"
+          target={admin.label}
+          explain={`For a lost or replaced phone: removes ${admin.label}'s authenticator and backup codes and signs them out everywhere. Their next sign-in with their password asks them to set up two-factor again. Check who is asking first (a call or a message you know is theirs), not only an email.`}
+          button="Reset two-factor"
+          action={(reason) => resetAdminTwoFactorAction(admin.id, reason)}
         />
       ) : null}
       {canManage && admin.status === "ACTIVE" ? (

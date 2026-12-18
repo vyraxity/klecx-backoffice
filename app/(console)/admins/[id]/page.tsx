@@ -145,6 +145,7 @@ export default async function AdminPage({
           roleIds: target.roles.map((r) => r.id),
           isAdminRole: targetAccess.isAdminRole,
           invitationState: target.invitation.state,
+          twoFactorEnabled: target.twoFactorEnabled,
         }}
         roles={roles}
         canManage={canManage}

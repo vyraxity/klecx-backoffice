@@ -615,6 +615,94 @@ export async function endAdminSessions(
   return ended;
 }
 
+/**
+ * A staff member lost their authenticator (guide Step 7.3, `docs/runbook.md`):
+ * removes their two-factor secret and backup codes, ends every session and
+ * forgets their remembered devices. Their next sign-in with the password goes
+ * to the two-factor setup page, like a new account. Their password is kept.
+ * Same guards as the other actions: never the Owner (the Owner's two-factor is
+ * reset only by `scripts/reset-two-factor.mjs`, run by whoever controls the
+ * environment), never oneself. The person is emailed, so a reset they didn't
+ * ask for is noticed.
+ */
+export async function resetAdminTwoFactor(
+  actor: Actor,
+  targetId: string,
+  reasonInput: string
+): Promise<{ sessionsEnded: number }> {
+  await authorize(actor, "admins.manage", {
+    action: "admin.two_factor_reset",
+    stepUp: true,
+    targetType: "admin",
+    targetId,
+  });
+  const reason = cleanReason(reasonInput);
+  const { target } = await assertCanActOn(
+    actor,
+    targetId,
+    "admin.two_factor_reset",
+    "admins.manage"
+  );
+  if (target.status !== "ACTIVE")
+    throw new Refused(
+      "conflict",
+      "Only an active account's two-factor can be reset."
+    );
+  let sessionsEnded = 0;
+  const admin = await db.$transaction(async (tx) => {
+    const row = await tx.admin.findUniqueOrThrow({
+      where: { id: targetId },
+      select: { email: true, name: true, twoFactorEnabled: true },
+    });
+    if (!row.twoFactorEnabled)
+      throw new Refused(
+        "conflict",
+        "Two-factor isn't set up on this account: they set it up at their next sign-in."
+      );
+    await tx.twoFactor.deleteMany({ where: { userId: targetId } });
+    await tx.admin.update({
+      where: { id: targetId },
+      data: { twoFactorEnabled: false },
+    });
+    sessionsEnded = (
+      await tx.session.deleteMany({ where: { userId: targetId } })
+    ).count;
+    await forgetRememberedDevices(targetId, tx);
+    await audit(
+      auditOk(actor, "admin.two_factor_reset", targetId, reason, {
+        sessionsEnded,
+      }),
+      tx
+    );
+    return row;
+  });
+  log.info(
+    { adminId: actor.id, targetId, sessionsEnded },
+    "admin_two_factor_reset"
+  );
+  const env = getEnv();
+  const by = await db.admin.findUnique({
+    where: { id: actor.id },
+    select: { name: true },
+  });
+  await sendEmail({
+    to: admin.email,
+    subject: "Your Klecx Backoffice two-factor was reset",
+    text: [
+      `Hello ${admin.name || "there"},`,
+      "",
+      `${by?.name || "An admin"} reset the two-factor sign-in of your Klecx Backoffice (${env.APP_ENV}) account and signed you out everywhere.`,
+      "",
+      "Sign in with your password: you'll be asked to set up two-factor again with your authenticator app, and to save new backup codes. Your old codes no longer work.",
+      "",
+      "If you didn't ask for this, tell the owner of the backoffice at once.",
+      "",
+      env.APP_URL,
+    ].join("\n"),
+  });
+  return { sessionsEnded };
+}
+
 // ── Roles ───────────────────────────────────────────────────────────────────
 
 export async function setAdminRoles(
