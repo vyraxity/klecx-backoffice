@@ -153,6 +153,7 @@ describe("permission-filtered navigation", () => {
           "/operations/features",
           "/operations/metrics",
           "/operations/alerts",
+          "/operations/jobs",
           "/approvals",
           "/admins",
           "/roles",
@@ -177,6 +178,8 @@ describe("permission-filtered navigation", () => {
           ...(features ? ["/operations/features"] : []),
           ...(perms.includes("metrics.read") ? ["/operations/metrics"] : []),
           ...(perms.includes("alerts.read") ? ["/operations/alerts"] : []),
+          // Step 6.4: Operations → Jobs needs jobs.read.
+          ...(perms.includes("jobs.read") ? ["/operations/jobs"] : []),
           "/approvals",
         ]);
       }

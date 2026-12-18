@@ -240,6 +240,7 @@ describe("navigation", () => {
       "Feature switches",
       "Metrics",
       "Alerts",
+      "Jobs",
       "Approvals",
       "Admins",
       "Roles",

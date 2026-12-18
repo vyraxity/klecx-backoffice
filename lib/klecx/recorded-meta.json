@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "vyraxity/klecx dev with step/bo-6-2-metrics-dashboards (ADMIN_ROUTES, 2026-12-18; includes Steps 3.2, 3.5, 4.1–4.7, 5.1–5.5, 6.1, 6.2 and 6.3)",
+  "recordedFrom": "vyraxity/klecx dev with step/bo-6-4-background-jobs (ADMIN_ROUTES, 2026-12-18; includes Steps 3.2, 3.5, 4.1–4.7, 5.1–5.5, 6.1, 6.2, 6.3 and 6.4)",
   "meta": {
     "environment": "klecx-local",
     "version": null,
@@ -283,6 +283,21 @@
         "method": "GET",
         "path": "/api/v1/admin/features/history",
         "permission": "features.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/jobs",
+        "permission": "jobs.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/jobs/:job/runs",
+        "permission": "jobs.read"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/jobs/:job/run",
+        "permission": "jobs.run"
       },
       {
         "method": "PUT",

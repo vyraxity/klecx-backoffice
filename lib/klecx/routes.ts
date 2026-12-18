@@ -170,6 +170,18 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     path: "/api/v1/admin/features/:key",
     permission: "features.manage",
   },
+  // Step 6.4: background jobs.
+  { method: "GET", path: "/api/v1/admin/jobs", permission: "jobs.read" },
+  {
+    method: "GET",
+    path: "/api/v1/admin/jobs/:job/runs",
+    permission: "jobs.read",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/jobs/:job/run",
+    permission: "jobs.run",
+  },
   { method: "GET", path: "/api/v1/admin/alerts", permission: "alerts.read" },
   {
     method: "POST",

@@ -84,6 +84,13 @@ import {
 } from "@/server/klecx/fake-metrics";
 import type { KlecxMetrics, LimitKind } from "@/lib/schemas/klecx/metrics";
 import { addFakeAlert, fakeAlert, fakeAlertRoutes, resetFakeAlerts, type FakeAlert } from "@/server/klecx/fake-alerts";
+import {
+  fakeJobRoutes,
+  fakeJobRuns,
+  resetFakeJobs,
+  setFakeJobLease,
+  setFakeJobRuns,
+} from "@/server/klecx/fake-jobs";
 
 /**
  * An in-process fake of Klecx's admin API (Step 2.2), for tests and local
@@ -141,6 +148,8 @@ type RecordedRequest = {
   /** The verified token's claims (null if refused). */
   claims: Record<string, unknown> | null;
   status: number;
+  /** Step 6.4: the raw JSON body sent ("" for none). */
+  rawBody: string;
 };
 
 export type FakeCostOverrides = {
@@ -1027,6 +1036,8 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
   }),
   // Step 6.3 — the alerts inbox (`server/klecx/fake-alerts.ts`).
   ...fakeAlertRoutes(),
+  // Step 6.4 — background jobs (`server/klecx/fake-jobs.ts`).
+  ...fakeJobRoutes(),
   // Step 5.2 — credits (`server/klecx/fake-credits.ts`).
   ...fakeCreditRoutes({
     person: (id) => {
@@ -2753,6 +2764,7 @@ export const fakeKlecx = {
     resetFakeMonitoring();
     resetFakeMetrics(DEMO_USER_ID, DEMO_DISPUTED_USER_ID);
     resetFakeAlerts();
+    resetFakeJobs();
   },
   /** Step 6.2: seed or replace a plan-limit hit row in fake Klecx. */
   addLimitHit(
@@ -2775,6 +2787,18 @@ export const fakeKlecx = {
   /** Step 6.3: an alert as the fake has it now (with its state). */
   alert(id: string) {
     return fakeAlert(id);
+  },
+  /** Step 6.4: hold a job's lease (Run now answers SKIPPED) until `until`; null releases it. */
+  setJobLease(job: string, until: Date | null) {
+    setFakeJobLease(job, until);
+  },
+  /** Step 6.4: a job's runs in the fake, newest first. */
+  jobRuns(job: string) {
+    return fakeJobRuns(job);
+  },
+  /** Step 6.4: replace a job's history (newest first). */
+  setJobRuns(job: string, runs: Parameters<typeof setFakeJobRuns>[1]) {
+    setFakeJobRuns(job, runs);
   },
   /** Step 5.3: a stored billing event in the fake (defaults: an unmatched `subscription.paid`). */
   addBillingEvent(e: Partial<FakeBillingEvent> & { id: string }) {
@@ -3142,6 +3166,7 @@ export async function fakeKlecxFetch(
     requestId: headers.get("x-request-id"),
     claims: null,
     status: 0,
+    rawBody,
   };
   state.requests.push(record);
   const answer = (res: Response) => {

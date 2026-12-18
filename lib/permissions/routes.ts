@@ -33,6 +33,9 @@ export const ROUTE_PERMISSIONS: Record<
   // Step 6.3.
   "/operations/alerts": "alerts.read",
   "/operations/alerts/thresholds": "alerts.read",
+  // Step 6.4: background jobs.
+  "/operations/jobs": "jobs.read",
+  "/operations/jobs/[job]": "jobs.read",
   "/admin/connection": "settings.manage",
   // Step 4.1: people. The person layout needs users.read or costs.accounts;
   // each tab checks its own permission.
