@@ -313,7 +313,15 @@ export const ALERT_KIND_LIST: readonly AlertKindDefinition[] = [
     links: (values) => {
       const userId = accountIdFrom(values);
       return userId
-        ? [{ href: personPath(userId), label: "Account", permission: "users.read" }]
+        ? [
+            { href: personPath(userId), label: "Account", permission: "users.read" },
+            // Step 6.2: the person's plan-limit hits in Operations → Metrics.
+            {
+              href: `/operations/metrics?userId=${encodeURIComponent(userId)}`,
+              label: "Plan-limit hits",
+              permission: "metrics.read",
+            },
+          ]
         : [];
     },
   },

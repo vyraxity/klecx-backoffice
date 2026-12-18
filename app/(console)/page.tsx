@@ -19,6 +19,7 @@ import { KpiCard } from "@/components/costs/kpi-card";
 import { SearchFreeTierCard } from "@/components/costs/search-free-tier-card";
 import { BillingAttentionCard } from "@/components/billing/billing-attention-card";
 import { OpenAlertsCard } from "@/components/alerts/open-alerts-card";
+import { OverviewMetricsCard } from "@/components/metrics/overview-metrics-card";
 import {
   Credits,
   ErrorState,
@@ -44,6 +45,7 @@ export default async function HomePage() {
   const canManageConnection = access.permissions.has("settings.manage");
   const canReadBilling = access.permissions.has("billing.read");
   const canReadAlerts = access.permissions.has("alerts.read");
+  const canReadMetrics = access.permissions.has("metrics.read");
 
   const [roleRows, costResult] = await Promise.all([
     db.adminRole.findMany({
@@ -286,6 +288,10 @@ export default async function HomePage() {
             }
           />
         )
+      ) : null}
+
+      {canReadMetrics ? (
+        <OverviewMetricsCard actor={await actorFromSession(admin, await headers())} />
       ) : null}
 
       {canReadAlerts ? (
