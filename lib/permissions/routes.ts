@@ -28,6 +28,8 @@ export const ROUTE_PERMISSIONS: Record<
   // Every signed-in admin sees their own requests; deciding needs approvals.decide (checked by the service).
   "/approvals": null,
   "/operations/features": "features.read",
+  // Step 6.2: metrics dashboards.
+  "/operations/metrics": "metrics.read",
   // Step 6.3.
   "/operations/alerts": "alerts.read",
   "/operations/alerts/thresholds": "alerts.read",

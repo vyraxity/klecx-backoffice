@@ -29,17 +29,22 @@ const PRESET_OPTIONS: readonly {
 
 export type CostRangePickerProps = {
   range: ResolvedCostRange;
+  /** Maximum inclusive UTC days allowed (defaults to `MAX_RANGE_DAYS` = 366). */
+  maxDays?: number;
+  /** Query params to clear whenever the range changes (e.g. pagination `cursor`). */
+  clearParams?: readonly string[];
   onNavigate?: (url: string) => void;
   className?: string;
 };
 
 /**
- * URL-synced UTC date range picker for the Costs screens (guide Step 3.3).
- * Supports 7/30/90 days, this month, last month, and custom UTC date ranges
- * (inclusive, up to 366 days).
+ * URL-synced UTC date range picker for the Costs and Metrics screens (Steps 3.3, 6.2).
+ * Supports 7/30/90 days, this month, last month, and custom UTC date ranges.
  */
 export function CostRangePicker({
   range,
+  maxDays = MAX_RANGE_DAYS,
+  clearParams,
   onNavigate,
   className,
 }: CostRangePickerProps) {
@@ -54,7 +59,11 @@ export function CostRangePicker({
   const [error, setError] = useState<string | null>(null);
 
   function navigate(updates: Record<string, string | null>) {
-    const url = buildTableUrl(pathname, paramsString, updates);
+    const merged: Record<string, string | null> = { ...updates };
+    if (clearParams) {
+      for (const k of clearParams) merged[k] = null;
+    }
+    const url = buildTableUrl(pathname, paramsString, merged);
     if (onNavigate) onNavigate(url);
     else router.push(url);
   }
@@ -76,8 +85,8 @@ export function CostRangePicker({
       setError("End date must be on or after start date.");
       return;
     }
-    if (days > MAX_RANGE_DAYS) {
-      setError(`Range can be at most ${MAX_RANGE_DAYS} days.`);
+    if (days > maxDays) {
+      setError(`Range can be at most ${maxDays} days.`);
       return;
     }
     setError(null);

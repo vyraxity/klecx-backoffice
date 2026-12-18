@@ -69,6 +69,15 @@ export const FEATURE_SWITCHES_NAV_ITEM: NavItem = {
   icon: "toggle-left",
 };
 
+/** Operations → Metrics (Step 6.2, `app/(console)/operations/metrics`). */
+export const METRICS_NAV_ITEM: NavItem = {
+  href: "/operations/metrics",
+  label: "Metrics",
+  group: "Operations",
+  anyOf: ["metrics.read"],
+  icon: "activity",
+};
+
 /** Admin → Connection (Step 2.2, `app/(console)/admin/connection`). */
 export const CONNECTION_NAV_ITEM: NavItem = {
   href: "/admin/connection",
@@ -231,6 +240,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: "sliders",
   },
   FEATURE_SWITCHES_NAV_ITEM,
+  METRICS_NAV_ITEM,
   // Step 6.3.
   {
     href: "/operations/alerts",
