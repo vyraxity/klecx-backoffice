@@ -250,7 +250,6 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: "sliders",
   },
   FEATURE_SWITCHES_NAV_ITEM,
-  SPEECH_CACHE_NAV_ITEM,
   METRICS_NAV_ITEM,
   // Step 6.3.
   {
@@ -268,6 +267,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
     anyOf: ["jobs.read"],
     icon: "timer",
   },
+  // Step 6.5: the read-aloud audio cache.
+  SPEECH_CACHE_NAV_ITEM,
   {
     href: "/approvals",
     label: "Approvals",

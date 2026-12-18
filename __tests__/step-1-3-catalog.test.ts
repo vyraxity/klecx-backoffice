@@ -241,6 +241,7 @@ describe("navigation", () => {
       "Metrics",
       "Alerts",
       "Jobs",
+      "Read-aloud cache",
       "Approvals",
       "Admins",
       "Roles",

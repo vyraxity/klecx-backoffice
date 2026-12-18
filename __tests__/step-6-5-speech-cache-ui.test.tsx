@@ -10,12 +10,20 @@ jest.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: mockRefresh }),
 }));
 
+jest.mock("@/app/(console)/actions", () => ({ stepUpAction: jest.fn(async () => ({ ok: true })) }));
+
 jest.mock("@/app/(console)/operations/speech-cache/actions", () => ({
   deleteSpeechCacheAction: (...args: unknown[]) => mockDeleteAction(...args),
 }));
 
 const SAMPLE_KEY =
   "c3a9f74e8120d4b6a1e5c829047df13b62e8a0194bc57d2f3e81094ca72b5d01";
+
+beforeAll(() => {
+  if (!globalThis.crypto?.randomUUID) {
+    Object.defineProperty(globalThis, "crypto", { value: { randomUUID: () => "uuid-test" } });
+  }
+});
 
 beforeEach(() => {
   jest.clearAllMocks();

@@ -129,7 +129,8 @@ describe("Step 6.5 — Read-aloud cache listing, filters and deletion", () => {
       creditAdjustDailyLimit: null,
       reason: "Testing speech.manage without costs.read",
     });
-    const { actor: custom } = await staff([role.id]);
+    const { key: roleKey } = await db.role.findUniqueOrThrow({ where: { id: role.id } });
+    const { actor: custom } = await staff([roleKey]);
 
     const res = await listSpeechCache(custom);
     expect(res.items).toHaveLength(3);

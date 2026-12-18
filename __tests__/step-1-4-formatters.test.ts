@@ -153,10 +153,10 @@ describe("permission-filtered navigation", () => {
           "/billing/drift",
           "/billing/adjustments",
           "/operations/features",
-          "/operations/speech-cache",
           "/operations/metrics",
           "/operations/alerts",
           "/operations/jobs",
+          "/operations/speech-cache",
           "/approvals",
           "/admins",
           "/roles",
@@ -179,11 +179,11 @@ describe("permission-filtered navigation", () => {
           ...(perms.includes("billing.read") ? ["/billing/events", "/billing/disputes", "/billing/drift"] : []),
           ...(perms.includes("credits.read") ? ["/billing/adjustments"] : []),
           ...(features ? ["/operations/features"] : []),
-          ...(speech ? ["/operations/speech-cache"] : []),
           ...(perms.includes("metrics.read") ? ["/operations/metrics"] : []),
           ...(perms.includes("alerts.read") ? ["/operations/alerts"] : []),
           // Step 6.4: Operations → Jobs needs jobs.read.
           ...(perms.includes("jobs.read") ? ["/operations/jobs"] : []),
+          ...(speech ? ["/operations/speech-cache"] : []),
           "/approvals",
         ]);
       }
