@@ -27,6 +27,7 @@ import {
   ToggleLeft,
   Trophy,
   Users,
+  Volume2,
   type LucideIcon,
   Inbox,
 } from "lucide-react";
@@ -59,6 +60,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   ban: Ban,
   "refresh-cw": RefreshCw,
   target: Target,
+  "volume-2": Volume2,
 };
 
 export function isNavItemActive(

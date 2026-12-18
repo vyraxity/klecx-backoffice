@@ -393,6 +393,16 @@
         "method": "GET",
         "path": "/api/v1/admin/usage/snapshot",
         "permission": "costs.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/speech-cache",
+        "permission": "speech.manage"
+      },
+      {
+        "method": "DELETE",
+        "path": "/api/v1/admin/speech-cache/:key",
+        "permission": "speech.manage"
       }
     ]
   }

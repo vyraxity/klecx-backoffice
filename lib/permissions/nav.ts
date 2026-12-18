@@ -43,7 +43,8 @@ export type NavIconName =
   | "ban"
   | "inbox"
   | "refresh-cw"
-  | "target";
+  | "target"
+  | "volume-2";
 
 export type NavItem = {
   href: string;
@@ -65,6 +66,15 @@ export const FEATURE_SWITCHES_NAV_ITEM: NavItem = {
   group: "Operations",
   anyOf: ["features.read"],
   icon: "toggle-left",
+};
+
+/** Operations → Read-aloud cache (Step 6.5, `app/(console)/operations/speech-cache`). */
+export const SPEECH_CACHE_NAV_ITEM: NavItem = {
+  href: "/operations/speech-cache",
+  label: "Read-aloud cache",
+  group: "Operations",
+  anyOf: ["speech.manage"],
+  icon: "volume-2",
 };
 
 /** Admin → Connection (Step 2.2, `app/(console)/admin/connection`). */
@@ -229,6 +239,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: "sliders",
   },
   FEATURE_SWITCHES_NAV_ITEM,
+  SPEECH_CACHE_NAV_ITEM,
   {
     href: "/approvals",
     label: "Approvals",

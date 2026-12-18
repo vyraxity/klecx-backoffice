@@ -24,6 +24,7 @@ import {
   offerOwnership,
 } from "@/server/services/ownership";
 import { setFeatureSwitch } from "@/server/services/features";
+import { deleteSpeechCacheEntry } from "@/server/services/speech-cache";
 import { GET as exportAudit } from "@/app/api/audit/export/route";
 
 /**
@@ -260,6 +261,15 @@ const WRITES: [
       setFeatureSwitch(a, {
         key: "webSearch",
         enabled: false,
+        reason: "testing permission check",
+      }),
+  ],
+  [
+    "deleteSpeechCacheEntry",
+    "speech.manage",
+    (a) =>
+      deleteSpeechCacheEntry(a, {
+        key: "a".repeat(64),
         reason: "testing permission check",
       }),
   ],

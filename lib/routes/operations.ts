@@ -4,9 +4,11 @@
  */
 
 export const FEATURE_SWITCHES_PATH = "/operations/features";
+export const SPEECH_CACHE_PATH = "/operations/speech-cache";
 
 /** Returns `/operations/features`, optionally filtered to one switch's history. */
 export function featureSwitchesPath(switchKey?: string): string {
   if (!switchKey) return FEATURE_SWITCHES_PATH;
   return `${FEATURE_SWITCHES_PATH}?switch=${encodeURIComponent(switchKey)}`;
 }
+
