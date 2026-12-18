@@ -20,6 +20,8 @@ import {
 import { formatLatencyMs, usdToMicroUsd } from "@/lib/metrics/labels";
 import { BUILT_IN_ROLES } from "@/lib/permissions/catalog";
 import { navFor } from "@/lib/permissions/nav";
+import { resolveAlertLinks } from "@/lib/alerts/kinds";
+import { loadOverviewMetrics } from "@/server/services/metrics";
 
 /**
  * Guide Step 6.2 integration tests:
@@ -201,5 +203,22 @@ describe("Operations → Metrics navigation gating", () => {
         expect(labels).not.toContain("Metrics");
       }
     }
+  });
+});
+
+describe("Step 6.2 review additions", () => {
+  it("the Overview card's loader reads the last 7 UTC days", async () => {
+    const { actor } = await staff(["operations"]);
+    const res = await loadOverviewMetrics(actor, new Date("2026-12-18T10:00:00Z"));
+    expect(res.ok).toBe(true);
+    const sent = fakeKlecx.requests.find((r) => r.path.startsWith("/api/v1/admin/metrics"));
+    expect(sent?.path).toBe("/api/v1/admin/metrics?from=2026-12-12&to=2026-12-19");
+  });
+
+  it("a repeated plan-limit alert links to the person's hits in Metrics, with metrics.read", () => {
+    const links = resolveAlertLinks("limit_abuse:usr_x:SEARCH_CAP", { userId: "usr_x" }, new Set(["metrics.read"]));
+    expect(links).toEqual([
+      { href: "/operations/metrics?userId=usr_x", label: "Plan-limit hits", permission: "metrics.read" },
+    ]);
   });
 });

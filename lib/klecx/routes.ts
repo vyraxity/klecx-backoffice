@@ -176,6 +176,17 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     path: "/api/v1/admin/alerts/run",
     permission: "alerts.manage",
   },
+  // Step 6.3 — the alerts inbox.
+  {
+    method: "POST",
+    path: "/api/v1/admin/alerts/:id/acknowledge",
+    permission: "alerts.manage",
+  },
+  {
+    method: "POST",
+    path: "/api/v1/admin/alerts/:id/snooze",
+    permission: "alerts.manage",
+  },
   { method: "GET", path: "/api/v1/admin/metrics", permission: "metrics.read" },
   // Step 6.2 — per-person plan-limit hits.
   {

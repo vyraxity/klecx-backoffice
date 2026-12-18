@@ -239,6 +239,7 @@ describe("navigation", () => {
       "Cost settings",
       "Feature switches",
       "Metrics",
+      "Alerts",
       "Approvals",
       "Admins",
       "Roles",

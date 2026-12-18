@@ -29,6 +29,7 @@ import {
   Users,
   type LucideIcon,
   Inbox,
+  Bell,
 } from "lucide-react";
 import type { NavGroupSection, NavIconName } from "@/lib/permissions/nav";
 import { cn } from "@/lib/utils";
@@ -59,6 +60,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   ban: Ban,
   "refresh-cw": RefreshCw,
   target: Target,
+  bell: Bell,
 };
 
 export function isNavItemActive(

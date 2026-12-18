@@ -83,6 +83,7 @@ import {
   type FakeLimitHitRow,
 } from "@/server/klecx/fake-metrics";
 import type { KlecxMetrics, LimitKind } from "@/lib/schemas/klecx/metrics";
+import { addFakeAlert, fakeAlert, fakeAlertRoutes, resetFakeAlerts, type FakeAlert } from "@/server/klecx/fake-alerts";
 
 /**
  * An in-process fake of Klecx's admin API (Step 2.2), for tests and local
@@ -1024,6 +1025,8 @@ const FAKE_ROUTES: Record<string, FakeHandler> = {
       };
     },
   }),
+  // Step 6.3 — the alerts inbox (`server/klecx/fake-alerts.ts`).
+  ...fakeAlertRoutes(),
   // Step 5.2 — credits (`server/klecx/fake-credits.ts`).
   ...fakeCreditRoutes({
     person: (id) => {
@@ -2749,6 +2752,7 @@ export const fakeKlecx = {
     resetFakeBillingEvents(DEMO_USER_ID);
     resetFakeMonitoring();
     resetFakeMetrics(DEMO_USER_ID, DEMO_DISPUTED_USER_ID);
+    resetFakeAlerts();
   },
   /** Step 6.2: seed or replace a plan-limit hit row in fake Klecx. */
   addLimitHit(
@@ -2763,6 +2767,14 @@ export const fakeKlecx = {
   /** Step 6.2: override `GET /api/v1/admin/metrics` in tests (null = computed demo). */
   setMetricsOverride(override: KlecxMetrics | null) {
     setFakeMetricsOverride(override);
+  },
+  /** Step 6.3: an alert in the fake's inbox (defaults: an open warning). */
+  addAlert(a: Partial<FakeAlert> & { id: string }) {
+    return addFakeAlert(a);
+  },
+  /** Step 6.3: an alert as the fake has it now (with its state). */
+  alert(id: string) {
+    return fakeAlert(id);
   },
   /** Step 5.3: a stored billing event in the fake (defaults: an unmatched `subscription.paid`). */
   addBillingEvent(e: Partial<FakeBillingEvent> & { id: string }) {
