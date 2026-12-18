@@ -28,6 +28,9 @@ export const ROUTE_PERMISSIONS: Record<
   // Every signed-in admin sees their own requests; deciding needs approvals.decide (checked by the service).
   "/approvals": null,
   "/operations/features": "features.read",
+  // Step 6.3.
+  "/operations/alerts": "alerts.read",
+  "/operations/alerts/thresholds": "alerts.read",
   // Step 6.4: background jobs.
   "/operations/jobs": "jobs.read",
   "/operations/jobs/[job]": "jobs.read",

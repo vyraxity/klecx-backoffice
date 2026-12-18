@@ -44,6 +44,7 @@ export type NavIconName =
   | "inbox"
   | "refresh-cw"
   | "target"
+  | "bell"
   | "timer";
 
 export type NavItem = {
@@ -230,6 +231,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
     icon: "sliders",
   },
   FEATURE_SWITCHES_NAV_ITEM,
+  // Step 6.3.
+  {
+    href: "/operations/alerts",
+    label: "Alerts",
+    group: "Operations",
+    anyOf: ["alerts.read"],
+    icon: "bell",
+  },
   // Step 6.4: Klecx's background jobs.
   {
     href: "/operations/jobs",

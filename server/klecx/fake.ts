@@ -74,6 +74,7 @@ import {
   resetFakeMonitoring,
   setFakeAiBudget,
 } from "@/server/klecx/fake-monitoring";
+import { addFakeAlert, fakeAlert, fakeAlertRoutes, resetFakeAlerts, type FakeAlert } from "@/server/klecx/fake-alerts";
 import {
   fakeJobRoutes,
   fakeJobRuns,
@@ -1011,6 +1012,8 @@ function fakeAudit(
 const FAKE_ROUTES: Record<string, FakeHandler> = {
   // Step 3.5 — monitoring thresholds & AI budget (`server/klecx/fake-monitoring.ts`).
   ...fakeMonitoringRoutes(),
+  // Step 6.3 — the alerts inbox (`server/klecx/fake-alerts.ts`).
+  ...fakeAlertRoutes(),
   // Step 6.4 — background jobs (`server/klecx/fake-jobs.ts`).
   ...fakeJobRoutes(),
   // Step 5.2 — credits (`server/klecx/fake-credits.ts`).
@@ -2737,7 +2740,16 @@ export const fakeKlecx = {
     resetFakeCredits(DEMO_USER_ID);
     resetFakeBillingEvents(DEMO_USER_ID);
     resetFakeMonitoring();
+    resetFakeAlerts();
     resetFakeJobs();
+  },
+  /** Step 6.3: an alert in the fake's inbox (defaults: an open warning). */
+  addAlert(a: Partial<FakeAlert> & { id: string }) {
+    return addFakeAlert(a);
+  },
+  /** Step 6.3: an alert as the fake has it now (with its state). */
+  alert(id: string) {
+    return fakeAlert(id);
   },
   /** Step 6.4: hold a job's lease (Run now answers SKIPPED) until `until`; null releases it. */
   setJobLease(job: string, until: Date | null) {
