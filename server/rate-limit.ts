@@ -23,6 +23,10 @@ export const LIMITS = {
   "invitation:ip": { max: 10, windowSeconds: 60 * 60 },
   /** Invitation emails resent or renewed for one invited account. */
   "invitation:resend": { max: 5, windowSeconds: 60 * 60 },
+  /** Password links sent for one staff account (Admins → Send a new password link). */
+  "password_link:send": { max: 5, windowSeconds: 60 * 60 },
+  /** New passwords set with a password link, from one IP address. */
+  "password_link:ip": { max: 10, windowSeconds: 60 * 60 },
   /** Step-up codes (a fresh two-factor code before a high-impact action), per admin. */
   "stepup:admin": { max: 5, windowSeconds: 10 * 60 },
 } as const;

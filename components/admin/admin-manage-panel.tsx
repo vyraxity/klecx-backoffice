@@ -8,6 +8,7 @@ import {
   offerOwnershipAction,
   renewInvitationAction,
   resetAdminTwoFactorAction,
+  sendAdminPasswordLinkAction,
   resendInvitationAction,
   revokeInvitationAction,
   setAdminRolesAction,
@@ -51,6 +52,12 @@ export function AdminManagePanel({
           explain={`Signs ${admin.label} out on every device. They can sign in again.`}
           button="End their sessions"
           action={(reason) => endAdminSessionsAction(admin.id, reason)}
+        />
+      ) : null}
+      {canManage && admin.status === "ACTIVE" ? (
+        <PasswordLinkAction
+          label={admin.label}
+          action={(reason) => sendAdminPasswordLinkAction(admin.id, reason)}
         />
       ) : null}
       {canManage && admin.status === "ACTIVE" && admin.twoFactorEnabled ? (
@@ -243,6 +250,72 @@ function ReissueInvitation(props: {
         <div>
           <Button type="submit" variant="outline" disabled={pending}>
             {pending ? "Sending…" : props.button}
+          </Button>
+        </div>
+      </form>
+    </Section>
+  );
+}
+
+/** Emails a link to set a new password; says whether the email went out (the link itself is never shown here). */
+function PasswordLinkAction(props: {
+  label: string;
+  action: (
+    reason: string
+  ) => Promise<
+    | { ok: true; value: { expiresAt: Date; emailSent: boolean } }
+    | { ok: false; error: string; message: string }
+  >;
+}) {
+  const [reason, setReason] = useState("");
+  const [result, setResult] = useState<{
+    expiresAt: Date;
+    emailSent: boolean;
+  } | null>(null);
+  const { run, pending, error, dialog } = useAdminAction<{
+    expiresAt: Date;
+    emailSent: boolean;
+  }>();
+  return (
+    <Section title="Send a new password link">
+      {dialog}
+      <p className="text-muted-foreground mt-1 text-sm">
+        {`For a forgotten password: emails ${props.label} a link to set a new one, valid 1 hour and usable once. Their two-factor stays, so the link alone doesn't sign anyone in. Setting the password signs them out everywhere.`}
+      </p>
+      <form
+        className="mt-3 flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setResult(null);
+          run(
+            () => props.action(reason),
+            (value) => {
+              setResult(value);
+              setReason("");
+            }
+          );
+        }}
+      >
+        <ReasonField
+          id="password-link-reason"
+          value={reason}
+          onChange={setReason}
+        />
+        <FormError message={error} />
+        {result?.emailSent ? (
+          <p role="status" className="text-success text-sm">
+            Sent. The link expires at <DateTime value={result.expiresAt} />.
+          </p>
+        ) : null}
+        {result && !result.emailSent ? (
+          <p role="status" className="text-warning text-sm">
+            The email couldn&apos;t be sent. Try again in a few minutes; the
+            link is never shown here.
+          </p>
+        ) : null}
+        <div>
+          <Button type="submit" variant="outline" disabled={pending}>
+            {pending ? "Sending…" : "Send the link"}
           </Button>
         </div>
       </form>

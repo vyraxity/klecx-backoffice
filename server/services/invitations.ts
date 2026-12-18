@@ -32,6 +32,7 @@ export type InvitationError =
   | "unknown_role"
   | "already_admin"
   | "invalid_invitation"
+  | "invalid_password_link"
   | "name_required"
   | "password_too_short"
   | "password_too_long"

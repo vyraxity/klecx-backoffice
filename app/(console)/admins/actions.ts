@@ -8,6 +8,7 @@ import {
   inviteAdmin,
   reissueInvitation,
   resetAdminTwoFactor,
+  sendAdminPasswordLink,
   revokeInvitation,
   setAdminRoles,
 } from "@/server/services/admins";
@@ -63,6 +64,15 @@ export async function resetAdminTwoFactorAction(
   reason: string
 ) {
   return runAdminAction((actor) => resetAdminTwoFactor(actor, adminId, reason));
+}
+
+export async function sendAdminPasswordLinkAction(
+  adminId: string,
+  reason: string
+) {
+  return runAdminAction((actor) =>
+    sendAdminPasswordLink(actor, adminId, reason)
+  );
 }
 
 export async function setAdminRolesAction(

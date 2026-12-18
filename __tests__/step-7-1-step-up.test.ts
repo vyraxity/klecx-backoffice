@@ -114,6 +114,7 @@ const CASES: [string, () => Promise<ActionResult<unknown>>][] = [
   ["disable an admin", () => admins.disableAdminAction(target.id, reason)],
   ["end an admin's sessions", () => admins.endAdminSessionsAction(target.id, reason)],
   ["reset an admin's two-factor", () => admins.resetAdminTwoFactorAction(target.id, reason)],
+  ["send an admin a password link", () => admins.sendAdminPasswordLinkAction(target.id, reason)],
   [
     "create a role",
     () => roles.createRoleAction({ name: "No code", permissions: ["users.read"], creditAdjustLimit: null, creditAdjustDailyLimit: null, reason }),

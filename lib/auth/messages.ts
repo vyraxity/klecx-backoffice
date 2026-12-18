@@ -9,6 +9,7 @@ export const AUTH_MESSAGES: Record<string, string> = {
   invalid_password: "That password is wrong.",
   already_enabled: "Two-factor is already set up.",
   invalid_invitation: "This invitation link has expired or was already used. Ask for a new one.",
+  invalid_password_link: "This password link has expired or was already used. Ask the Owner or an Admin for a new one.",
   name_required: "Enter your name.",
   password_too_short: `Use at least ${PASSWORD_MIN_LENGTH} characters.`,
   password_too_long: "Use at most 128 characters.",
