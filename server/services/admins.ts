@@ -30,6 +30,11 @@ import {
   type Permission,
 } from "@/lib/permissions/catalog";
 import { forgetRememberedDevices } from "@/server/auth/device-trust";
+import {
+  createPasswordLink,
+  PASSWORD_LINK_TTL_MINUTES,
+  passwordLinkUrl,
+} from "@/server/services/password-links";
 
 /**
  * Staff management (guide A3, Step 1.3). Every action needs `admins.manage`
@@ -701,6 +706,77 @@ export async function resetAdminTwoFactor(
     ].join("\n"),
   });
   return { sessionsEnded };
+}
+
+/**
+ * A staff member forgot their password (`docs/runbook.md` §5): emails them a
+ * link to set a new one, valid 1 hour, used once (`server/services/password-links.ts`).
+ * Their two-factor stays, so the link alone signs nobody in. The link is only
+ * emailed, never shown to the sender. Same guards as the other actions: never
+ * the Owner (`scripts/password-link.mjs`), never oneself; 5 an hour per person.
+ */
+export async function sendAdminPasswordLink(
+  actor: Actor,
+  targetId: string,
+  reasonInput: string
+): Promise<{ expiresAt: Date; emailSent: boolean }> {
+  await authorize(actor, "admins.manage", {
+    action: "admin.password_link_sent",
+    stepUp: true,
+    targetType: "admin",
+    targetId,
+  });
+  const reason = cleanReason(reasonInput);
+  const { target } = await assertCanActOn(
+    actor,
+    targetId,
+    "admin.password_link_sent",
+    "admins.manage"
+  );
+  if (target.status !== "ACTIVE")
+    throw new Refused(
+      "conflict",
+      "Only an active account gets a password link (an invited person uses their invitation)."
+    );
+  const limited = await consume("password_link:send", targetId);
+  if (!limited.ok)
+    throw new Refused(
+      "conflict",
+      "Several password links were sent to this person in the last hour. Try again later."
+    );
+  const admin = await db.admin.findUniqueOrThrow({
+    where: { id: targetId },
+    select: { email: true, name: true },
+  });
+  const { token, expiresAt } = await db.$transaction(async (tx) => {
+    const link = await createPasswordLink(targetId, tx);
+    await audit(
+      auditOk(actor, "admin.password_link_sent", targetId, reason),
+      tx
+    );
+    return link;
+  });
+  const by = await db.admin.findUnique({
+    where: { id: actor.id },
+    select: { name: true },
+  });
+  const env = getEnv();
+  const emailSent = await sendEmail({
+    to: admin.email,
+    subject: "Set a new Klecx Backoffice password",
+    text: [
+      `Hello ${admin.name || "there"},`,
+      "",
+      `${by?.name || "An admin"} sent you a link to set a new password for your Klecx Backoffice (${env.APP_ENV}) account. It works once, within ${PASSWORD_LINK_TTL_MINUTES} minutes:`,
+      "",
+      passwordLinkUrl(token),
+      "",
+      "Setting a new password signs you out everywhere. You'll still sign in with your authenticator app.",
+      "",
+      "If you didn't ask for this, ignore this email and tell the owner of the backoffice.",
+    ].join("\n"),
+  });
+  return { expiresAt, emailSent };
 }
 
 // ── Roles ───────────────────────────────────────────────────────────────────

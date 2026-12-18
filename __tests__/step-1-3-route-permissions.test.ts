@@ -15,6 +15,7 @@ import {
   inviteAdmin,
   reissueInvitation,
   resetAdminTwoFactor,
+  sendAdminPasswordLink,
   revokeInvitation,
   setAdminRoles,
 } from "@/server/services/admins";
@@ -186,6 +187,7 @@ const WRITES: [
   ["enableAdmin", "admins.manage", (a, t) => enableAdmin(a, t, "r")],
   ["endAdminSessions", "admins.manage", (a, t) => endAdminSessions(a, t, "r")],
   ["resetAdminTwoFactor", "admins.manage", (a, t) => resetAdminTwoFactor(a, t, "r")],
+  ["sendAdminPasswordLink", "admins.manage", (a, t) => sendAdminPasswordLink(a, t, "r")],
   [
     "setAdminRoles",
     "admins.manage",

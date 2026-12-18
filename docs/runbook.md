@@ -81,7 +81,17 @@ Check the printed plan, then run again with `--apply`. Like an accepted transfer
 
 ## 5. A staff member forgot their password
 
-Not built yet: there is no password reset in the backoffice. Until it is, they can't sign in; the Owner decides (an issue for a "Send a new password link" action in Admins).
+1. **Check who is asking** (as in section 2).
+2. **The Owner or an Admin**: Admins → the person → **Send a new password link**, with a reason. It needs your own code. The person gets an email with a link that works once, within 1 hour; a new link replaces the earlier one (5 an hour at most). The link is never shown to you.
+3. They open it and set a new password (at least 12 characters, not one from a known breach). Every session ends, and they sign in with the new password **and their authenticator code**: two-factor stays, so the link alone signs nobody in. If they lost their phone too, also do section 2.
+
+**The Owner forgot their password** (nobody can act on the Owner's account in the console), or nobody with `admins.manage` can sign in: whoever controls the environment, after checking who is asking, runs
+
+```bash
+DATABASE_URL='<production database URL>' APP_URL=https://backoffice.klecx.com npm run password:link -- --email owner@yourcompany.com --reason "Forgot password, confirmed by call"
+```
+
+and gives the printed link to the person directly (it works once, within 1 hour). Audited `admin.password_link_sent` with `by: script`.
 
 ## 6. A staff member leaves
 

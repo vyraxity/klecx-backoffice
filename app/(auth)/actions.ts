@@ -10,6 +10,7 @@ import {
 } from "@/server/auth/flows";
 import { requireAdmin } from "@/server/auth/session";
 import { acceptInvitation, InvitationRefused } from "@/server/services/invitations";
+import { setPasswordWithLink } from "@/server/services/password-links";
 import { clientIp, consume } from "@/server/rate-limit";
 import { errInfo, log } from "@/server/log";
 
@@ -90,4 +91,20 @@ export async function acceptInvitationAction(token: string, _prev: FormState, fo
   // Straight on to two-factor setup, which needs a (password-only) session.
   const signedIn = await signInWithPassword(email, password, h);
   redirect(signedIn.ok ? "/setup-two-factor" : "/sign-in");
+}
+
+export async function setPasswordAction(token: string, _prev: FormState, form: FormData): Promise<FormState> {
+  const limited = await consume("password_link:ip", clientIp(await headers()));
+  if (!limited.ok) return { error: "rate_limited" };
+  const password = str(form.get("password"));
+  if (password !== str(form.get("confirmPassword"))) return { error: "passwords_differ" };
+  try {
+    await setPasswordWithLink({ token, password });
+  } catch (err) {
+    if (err instanceof InvitationRefused) return { error: err.code };
+    log.error({ err: errInfo(err) }, "password_link_failed");
+    return { error: "unexpected" };
+  }
+  // Two-factor stays: they sign in with the new password and their code.
+  redirect("/sign-in?reason=password_changed");
 }

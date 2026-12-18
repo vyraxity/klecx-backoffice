@@ -17,7 +17,8 @@
     "verify": "bash scripts/verify.sh",
     "bootstrap:owner": "node scripts/bootstrap-owner.mjs",
     "reset:two-factor": "node scripts/reset-two-factor.mjs",
-    "recover:ownership": "node scripts/recover-ownership.mjs"
+    "recover:ownership": "node scripts/recover-ownership.mjs",
+    "password:link": "node scripts/password-link.mjs"
   },
   "engines": {
     "node": ">=22"

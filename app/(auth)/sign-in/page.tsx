@@ -9,6 +9,7 @@ const NOTICES: Record<string, string> = {
   expired: "Your session ended. Sign in again.",
   disabled: "You were signed out.",
   signed_out: "You're signed out.",
+  password_changed: "Your password was changed. Sign in with it and your authenticator code.",
 };
 
 export default async function SignInPage({ searchParams }: { searchParams: Promise<{ reason?: string }> }) {
