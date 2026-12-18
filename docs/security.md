@@ -11,7 +11,7 @@ Status: **Pass** (in place and tested), **Gap** (open; who and when), **Check** 
 | # | Item | Who / when |
 |---|---|---|
 | G1 | **External review** of the token bridge and the credit/billing actions by someone who didn't write them (the same reviewer as Klecx's G2 if possible). Brief: `docs/external-review-brief.md`. | Owner, before Step 7.3 |
-| G2 | **Production keys** (Step 7.3): a new Ed25519 pair for production, never the preview one; Klecx production `BACKOFFICE_AUDIENCE=klecx-production`; separate `BETTER_AUTH_SECRET`, `CRON_SECRET`, database and Upstash per environment. | Owner, Step 7.3 |
+| G2 | **Production keys** (Step 7.3): a new Ed25519 pair for production, never the preview one; Klecx production `BACKOFFICE_AUDIENCE=klecx-production`; separate `BETTER_AUTH_SECRET`, `CRON_SECRET`, database and Upstash per environment. Steps: `docs/runbook.md` §1. | Owner, Step 7.3 |
 | G3 | **Klecx metrics read raw rows.** `GET /api/v1/admin/metrics` (the Metrics page) loads every AI call of the range. Over a seeded year at ~300 calls a day, the 92-day range answers in ~0.5 s (under the 1 s target, after this step summed the ledger in the database). It grows with traffic: at roughly twice that volume, move it to Step 3.2's daily rollups. | Later, when traffic grows |
 | G4 | **Old secrets in Klecx's git history** (Klecx's G4, from Step 8.3): a full-history Gitleaks scan of Klecx finds only those 6 (quickbot-era RapidAPI key, two old `.env.example` values and their copy). The backoffice's history is clean. | Owner, before applying to Creem |
 

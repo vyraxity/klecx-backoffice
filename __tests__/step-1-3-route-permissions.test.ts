@@ -14,6 +14,7 @@ import {
   endAdminSessions,
   inviteAdmin,
   reissueInvitation,
+  resetAdminTwoFactor,
   revokeInvitation,
   setAdminRoles,
 } from "@/server/services/admins";
@@ -184,6 +185,7 @@ const WRITES: [
   ["disableAdmin", "admins.manage", (a, t) => disableAdmin(a, t, "r")],
   ["enableAdmin", "admins.manage", (a, t) => enableAdmin(a, t, "r")],
   ["endAdminSessions", "admins.manage", (a, t) => endAdminSessions(a, t, "r")],
+  ["resetAdminTwoFactor", "admins.manage", (a, t) => resetAdminTwoFactor(a, t, "r")],
   [
     "setAdminRoles",
     "admins.manage",

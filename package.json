@@ -15,7 +15,9 @@
     "db:deploy": "prisma migrate deploy",
     "check:audit": "npm audit --omit=dev --audit-level=high",
     "verify": "bash scripts/verify.sh",
-    "bootstrap:owner": "node scripts/bootstrap-owner.mjs"
+    "bootstrap:owner": "node scripts/bootstrap-owner.mjs",
+    "reset:two-factor": "node scripts/reset-two-factor.mjs",
+    "recover:ownership": "node scripts/recover-ownership.mjs"
   },
   "engines": {
     "node": ">=22"

@@ -159,6 +159,7 @@ describe("Step 7.1 — every console server action writes an audit row", () => {
     await makeActor(target.id); // a session to end
     await expectAudited("setAdminRolesAction", () => A.admins.setAdminRolesAction(target.id, ["support", "billing"], reason));
     await expectAudited("endAdminSessionsAction", () => A.admins.endAdminSessionsAction(target.id, reason));
+    await expectAudited("resetAdminTwoFactorAction", () => A.admins.resetAdminTwoFactorAction(target.id, reason));
     await expectAudited("disableAdminAction", () => A.admins.disableAdminAction(target.id, reason));
     await expectAudited("enableAdminAction", () => A.admins.enableAdminAction(target.id, reason));
   });
