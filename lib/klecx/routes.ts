@@ -177,6 +177,12 @@ export const KLECX_ROUTES: readonly KlecxRoute[] = [
     permission: "alerts.manage",
   },
   { method: "GET", path: "/api/v1/admin/metrics", permission: "metrics.read" },
+  // Step 6.2 — per-person plan-limit hits.
+  {
+    method: "GET",
+    path: "/api/v1/admin/limit-hits",
+    permission: "metrics.read",
+  },
   {
     method: "POST",
     path: "/api/v1/admin/monitoring/test-error",

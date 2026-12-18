@@ -92,6 +92,22 @@ describe("<ConsoleShell>", () => {
         expect(
           within(sidebar).queryByRole("link", { name: "Feature switches" })
         ).toBeNull();
+      }
+      if (role.permissions.includes("metrics.read")) {
+        expect(
+          within(sidebar).getByRole("link", { name: "Metrics" })
+        ).toBeInTheDocument();
+      } else {
+        expect(
+          within(sidebar).queryByRole("link", { name: "Metrics" })
+        ).toBeNull();
+      }
+      if (
+        role.permissions.includes("features.read") ||
+        role.permissions.includes("metrics.read")
+      ) {
+        expect(within(sidebar).getByText("Operations")).toBeInTheDocument();
+      } else {
         expect(within(sidebar).queryByText("Operations")).toBeNull();
       }
 

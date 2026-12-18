@@ -10,6 +10,7 @@ import {
 } from "./summary-panels";
 import { IpPanel } from "./ip-panel";
 import { RecoveryPanel } from "./recovery-panel";
+import { LimitHitsPanel } from "./limit-hits-panel";
 
 /**
  * The person Overview's panels (guide Step 4.1), in order. **Adding a panel**
@@ -31,6 +32,7 @@ export const OVERVIEW_PANELS: readonly OverviewPanel[] = [
   { key: "counts", anyOf: [], Panel: CountsPanel },
   { key: "ips", anyOf: ["users.ip.request"], Panel: IpPanel },
   { key: "recovery", anyOf: ["users.security"], Panel: RecoveryPanel },
+  { key: "limit-hits", anyOf: ["metrics.read"], Panel: LimitHitsPanel },
   { key: "recent", anyOf: [], Panel: RecentActivityPanel },
 ];
 

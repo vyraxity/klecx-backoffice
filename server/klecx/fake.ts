@@ -74,6 +74,15 @@ import {
   resetFakeMonitoring,
   setFakeAiBudget,
 } from "@/server/klecx/fake-monitoring";
+import {
+  addFakeLimitHit,
+  clearFakeLimitHits,
+  fakeMetricsRoutes,
+  resetFakeMetrics,
+  setFakeMetricsOverride,
+  type FakeLimitHitRow,
+} from "@/server/klecx/fake-metrics";
+import type { KlecxMetrics, LimitKind } from "@/lib/schemas/klecx/metrics";
 
 /**
  * An in-process fake of Klecx's admin API (Step 2.2), for tests and local
@@ -911,6 +920,7 @@ function demoUser(): FakeUser {
 let state = freshState();
 resetFakeCredits(DEMO_USER_ID);
 resetFakeBillingEvents(DEMO_USER_ID);
+resetFakeMetrics(DEMO_USER_ID, DEMO_DISPUTED_USER_ID);
 
 // ── Route handlers ─────────────────────────────────────────────────────────
 
@@ -1002,6 +1012,18 @@ function fakeAudit(
 const FAKE_ROUTES: Record<string, FakeHandler> = {
   // Step 3.5 — monitoring thresholds & AI budget (`server/klecx/fake-monitoring.ts`).
   ...fakeMonitoringRoutes(),
+  // Step 6.2 — business metrics & per-person limit hits (`server/klecx/fake-metrics.ts`).
+  ...fakeMetricsRoutes({
+    person: (id) => {
+      const u = state.users.get(id);
+      if (!u) return null;
+      return {
+        name: u.detail.profile.name,
+        email: u.detail.profile.email,
+        plan: u.detail.credits?.allowancePlan ?? "FREE",
+      };
+    },
+  }),
   // Step 5.2 — credits (`server/klecx/fake-credits.ts`).
   ...fakeCreditRoutes({
     person: (id) => {
@@ -2726,6 +2748,21 @@ export const fakeKlecx = {
     resetFakeCredits(DEMO_USER_ID);
     resetFakeBillingEvents(DEMO_USER_ID);
     resetFakeMonitoring();
+    resetFakeMetrics(DEMO_USER_ID, DEMO_DISPUTED_USER_ID);
+  },
+  /** Step 6.2: seed or replace a plan-limit hit row in fake Klecx. */
+  addLimitHit(
+    input: Partial<FakeLimitHitRow> & { userId: string; kind: LimitKind }
+  ) {
+    return addFakeLimitHit(input);
+  },
+  /** Step 6.2: clear all plan-limit hit rows in fake Klecx. */
+  clearLimitHits() {
+    clearFakeLimitHits();
+  },
+  /** Step 6.2: override `GET /api/v1/admin/metrics` in tests (null = computed demo). */
+  setMetricsOverride(override: KlecxMetrics | null) {
+    setFakeMetricsOverride(override);
   },
   /** Step 5.3: a stored billing event in the fake (defaults: an unmatched `subscription.paid`). */
   addBillingEvent(e: Partial<FakeBillingEvent> & { id: string }) {
