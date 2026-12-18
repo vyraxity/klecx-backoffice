@@ -148,7 +148,21 @@ type RequestOptions = {
    * exact delta. Only for `POST /api/v1/admin/users/:id/credits/adjust`.
    */
   creditAdjust?: { approval?: { id: string; delta: number } };
+  /**
+   * Step 6.4: wait longer than `KLECX_TIMEOUT_MS` for a call that does real
+   * work (running a background job now), at most `KLECX_LONG_TIMEOUT_MS`.
+   */
+  timeoutMs?: number;
 };
+
+/** Step 6.4: the longest a call may wait (a Klecx function may run 300 s). */
+export const KLECX_LONG_TIMEOUT_MS = 300_000;
+
+/** How long a call waits: 10 s, or what it asked for, between 10 s and 300 s. */
+export function klecxTimeoutFor(requested?: number): number {
+  if (!requested) return KLECX_TIMEOUT_MS;
+  return Math.min(Math.max(requested, KLECX_TIMEOUT_MS), KLECX_LONG_TIMEOUT_MS);
+}
 
 export const SIGN_IN_IPS_ROUTE = "/api/v1/admin/users/:id/sign-in-ips";
 export const DISPUTE_EVIDENCE_ROUTE =
@@ -422,7 +436,7 @@ async function send<S extends z.ZodType>(
   const transport: Transport =
     transportOverride ??
     (config.mode === "fake" ? fakeKlecxFetch : (u, init) => fetch(u, init));
-  const timeoutMs = timeoutOverride ?? KLECX_TIMEOUT_MS;
+  const timeoutMs = timeoutOverride ?? klecxTimeoutFor(opts.timeoutMs);
   const isWrite = method !== "GET";
   const body =
     isWrite && opts.body !== undefined ? JSON.stringify(opts.body) : "";

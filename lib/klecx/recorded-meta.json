@@ -1,5 +1,5 @@
 {
-  "recordedFrom": "vyraxity/klecx dev with step/bo-3-5-cost-alerts (ADMIN_ROUTES, 2026-12-17; includes Steps 3.2, 3.5, 4.1–4.7, 5.1–5.5 and 6.1)",
+  "recordedFrom": "vyraxity/klecx step/bo-6-5-speech-cache merged with dev (ADMIN_ROUTES, 2026-12-18; includes Steps 3.2, 3.5, 4.1–4.7, 5.1–5.5, 6.1–6.5)",
   "meta": {
     "environment": "klecx-local",
     "version": null,
@@ -285,6 +285,21 @@
         "permission": "features.read"
       },
       {
+        "method": "GET",
+        "path": "/api/v1/admin/jobs",
+        "permission": "jobs.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/jobs/:job/runs",
+        "permission": "jobs.read"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/jobs/:job/run",
+        "permission": "jobs.run"
+      },
+      {
         "method": "PUT",
         "path": "/api/v1/admin/features/:key",
         "permission": "features.manage"
@@ -300,8 +315,23 @@
         "permission": "alerts.manage"
       },
       {
+        "method": "POST",
+        "path": "/api/v1/admin/alerts/:id/acknowledge",
+        "permission": "alerts.manage"
+      },
+      {
+        "method": "POST",
+        "path": "/api/v1/admin/alerts/:id/snooze",
+        "permission": "alerts.manage"
+      },
+      {
         "method": "GET",
         "path": "/api/v1/admin/metrics",
+        "permission": "metrics.read"
+      },
+      {
+        "method": "GET",
+        "path": "/api/v1/admin/limit-hits",
         "permission": "metrics.read"
       },
       {

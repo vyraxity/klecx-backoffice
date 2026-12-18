@@ -25,11 +25,13 @@ import {
   Shield,
   Target,
   ToggleLeft,
+  Timer,
   Trophy,
   Users,
   Volume2,
   type LucideIcon,
   Inbox,
+  Bell,
 } from "lucide-react";
 import type { NavGroupSection, NavIconName } from "@/lib/permissions/nav";
 import { cn } from "@/lib/utils";
@@ -54,6 +56,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   receipt: Receipt,
   sliders: SlidersHorizontal,
   "toggle-left": ToggleLeft,
+  timer: Timer,
   "at-sign": AtSign,
   "user-x": UserX,
   clock: Clock,
@@ -61,6 +64,7 @@ const ICONS: Record<NavIconName, LucideIcon> = {
   "refresh-cw": RefreshCw,
   target: Target,
   "volume-2": Volume2,
+  bell: Bell,
 };
 
 export function isNavItemActive(

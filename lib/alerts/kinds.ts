@@ -2,8 +2,9 @@ import type { Permission } from "@/lib/permissions/catalog";
 import { personPath } from "@/lib/routes/people";
 
 /**
- * Backoffice Step 3.5 — registry of Klecx monitoring alert kinds (used by
- * Step 6.3's Operations → Alerts page).
+ * Backoffice Step 3.5 — registry of Klecx monitoring alert kinds, used by
+ * Operations → Alerts (Step 6.3). A key Klecx adds before this registry knows
+ * it still shows, with Klecx's `kind` as its label.
  *
  * Each entry maps a Klecx alert key prefix / `kind` to its display label,
  * description, default severity, category, and links to the relevant account,
@@ -51,6 +52,11 @@ function accountIdFrom(values: AlertValues): string | null {
   if (typeof raw === "string" && raw.trim().length > 0) return raw.trim();
   return null;
 }
+
+/** Operations → Jobs (Step 6.4). */
+const JOBS_LINKS: AlertLink[] = [
+  { href: "/operations/jobs", label: "Background jobs", permission: "jobs.read" },
+];
 
 export const ALERT_KIND_LIST: readonly AlertKindDefinition[] = [
   // ── Step 3.5 cost alerts ──────────────────────────────────────────────────
@@ -132,7 +138,7 @@ export const ALERT_KIND_LIST: readonly AlertKindDefinition[] = [
     label: "Monthly AI budget exceeded",
     description:
       "Month-to-date AI provider cost exceeded the monthly budget set in Costs → Budgets.",
-    severity: "critical",
+    severity: "warning",
     category: "cost",
     links: () => [
       { href: "/costs/budgets", label: "Budgets", permission: "costs.manage" },
@@ -280,7 +286,9 @@ export const ALERT_KIND_LIST: readonly AlertKindDefinition[] = [
     description: "Creem webhook events failed or stayed unprocessed.",
     severity: "critical",
     category: "billing",
-    links: () => [],
+    links: () => [
+      { href: "/billing/events", label: "Events inbox", permission: "billing.read" },
+    ],
   },
   {
     keyPrefix: "billing_drift",
@@ -290,7 +298,9 @@ export const ALERT_KIND_LIST: readonly AlertKindDefinition[] = [
       "Reconciliation found subscriptions out of step with the billing provider.",
     severity: "warning",
     category: "billing",
-    links: () => [],
+    links: () => [
+      { href: "/billing/drift", label: "Drift", permission: "billing.read" },
+    ],
   },
   {
     keyPrefix: "limit_abuse",
@@ -303,7 +313,15 @@ export const ALERT_KIND_LIST: readonly AlertKindDefinition[] = [
     links: (values) => {
       const userId = accountIdFrom(values);
       return userId
-        ? [{ href: personPath(userId), label: "Account", permission: "users.read" }]
+        ? [
+            { href: personPath(userId), label: "Account", permission: "users.read" },
+            // Step 6.2: the person's plan-limit hits in Operations → Metrics.
+            {
+              href: `/operations/metrics?userId=${encodeURIComponent(userId)}`,
+              label: "Plan-limit hits",
+              permission: "metrics.read",
+            },
+          ]
         : [];
     },
   },
@@ -315,7 +333,7 @@ export const ALERT_KIND_LIST: readonly AlertKindDefinition[] = [
       "AI generations stayed in RUNNING past the stuck threshold.",
     severity: "warning",
     category: "jobs",
-    links: () => [],
+    links: () => JOBS_LINKS,
   },
   {
     keyPrefix: "job_failed",
@@ -324,7 +342,7 @@ export const ALERT_KIND_LIST: readonly AlertKindDefinition[] = [
     description: "A scheduled background job failed on its last run.",
     severity: "warning",
     category: "jobs",
-    links: () => [],
+    links: () => JOBS_LINKS,
   },
   {
     keyPrefix: "job_stuck",
@@ -333,7 +351,7 @@ export const ALERT_KIND_LIST: readonly AlertKindDefinition[] = [
     description: "A scheduled background job stayed RUNNING past its limit.",
     severity: "warning",
     category: "jobs",
-    links: () => [],
+    links: () => JOBS_LINKS,
   },
   {
     keyPrefix: "job_overdue",
@@ -342,7 +360,7 @@ export const ALERT_KIND_LIST: readonly AlertKindDefinition[] = [
     description: "A scheduled background job has not succeeded recently.",
     severity: "critical",
     category: "jobs",
-    links: () => [],
+    links: () => JOBS_LINKS,
   },
   {
     keyPrefix: "db_connections",

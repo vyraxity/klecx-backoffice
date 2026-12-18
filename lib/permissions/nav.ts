@@ -44,7 +44,9 @@ export type NavIconName =
   | "inbox"
   | "refresh-cw"
   | "target"
-  | "volume-2";
+  | "volume-2"
+  | "bell"
+  | "timer";
 
 export type NavItem = {
   href: string;
@@ -75,6 +77,15 @@ export const SPEECH_CACHE_NAV_ITEM: NavItem = {
   group: "Operations",
   anyOf: ["speech.manage"],
   icon: "volume-2",
+};
+
+/** Operations → Metrics (Step 6.2, `app/(console)/operations/metrics`). */
+export const METRICS_NAV_ITEM: NavItem = {
+  href: "/operations/metrics",
+  label: "Metrics",
+  group: "Operations",
+  anyOf: ["metrics.read"],
+  icon: "activity",
 };
 
 /** Admin → Connection (Step 2.2, `app/(console)/admin/connection`). */
@@ -240,6 +251,23 @@ export const NAV_ITEMS: readonly NavItem[] = [
   },
   FEATURE_SWITCHES_NAV_ITEM,
   SPEECH_CACHE_NAV_ITEM,
+  METRICS_NAV_ITEM,
+  // Step 6.3.
+  {
+    href: "/operations/alerts",
+    label: "Alerts",
+    group: "Operations",
+    anyOf: ["alerts.read"],
+    icon: "bell",
+  },
+  // Step 6.4: Klecx's background jobs.
+  {
+    href: "/operations/jobs",
+    label: "Jobs",
+    group: "Operations",
+    anyOf: ["jobs.read"],
+    icon: "timer",
+  },
   {
     href: "/approvals",
     label: "Approvals",
